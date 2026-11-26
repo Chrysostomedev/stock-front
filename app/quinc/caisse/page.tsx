@@ -1576,7 +1576,7 @@ export default function QuincaillerieCaissePage() {
               <button
                 onClick={async () => {
                   try {
-                    await QuoteService.previewQuotePdf(createdQuote.id, createdQuote.quoteNumber);
+                    await QuoteService.previewQuotePdf(createdQuote.id, createdQuote.quoteNumber, createdQuote, currentShop);
                   } catch {
                     showToast("Erreur lors de l'ouverture du PDF", "error");
                   }
@@ -1589,7 +1589,7 @@ export default function QuincaillerieCaissePage() {
               <button
                 onClick={async () => {
                   try {
-                    await QuoteService.downloadQuotePdf(createdQuote.id, createdQuote.quoteNumber);
+                    await QuoteService.downloadQuotePdf(createdQuote.id, createdQuote.quoteNumber, createdQuote, currentShop);
                   } catch {
                     showToast("Erreur lors du téléchargement du PDF", "error");
                   }

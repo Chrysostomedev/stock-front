@@ -121,8 +121,8 @@ export default function QuotesPage() {
   const { showToast } = useToast();
 
   const activeShopId = useMemo(
-    () => user?.shopId || dashboardShopId || currentShop?.id || "",
-    [user?.shopId, dashboardShopId, currentShop?.id]
+    () => dashboardShopId || currentShop?.id || user?.shopId || "",
+    [dashboardShopId, currentShop?.id, user?.shopId]
   );
   const currency = currentShop?.currency || "XOF";
 
@@ -230,7 +230,7 @@ export default function QuotesPage() {
     loadQuotes();
   }, [loadQuotes]);
 
-  // Chargement des clients et produits quand la modale s'ouvre
+  // Chargement des clients et produits de la boutique active quand la modale s'ouvre ou que la boutique change
   const loadFormCatalog = useCallback(
     async (searchQuery = "") => {
       if (!activeShopId) return;
@@ -239,16 +239,23 @@ export default function QuotesPage() {
         const prodRes = await ProductService.getAll({
           shopId: activeShopId,
           page: 1,
-          limit: 40,
-          isActive: true,
+          limit: 60,
           ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
         });
-        const prodList: Product[] = Array.isArray(prodRes?.data)
+        const rawList: Product[] = Array.isArray(prodRes?.data)
           ? prodRes.data
           : Array.isArray(prodRes)
           ? prodRes
           : [];
-        setProducts(prodList);
+        // Filtrage strict par activeShopId pour garantir qu'aucun produit en cache d'une autre boutique n'apparaisse
+        const shopFiltered = rawList.filter(
+          (p) =>
+            p.isActive !== false &&
+            (!p.shopId ||
+              p.shopId === activeShopId ||
+              (p as any).shop?.id === activeShopId)
+        );
+        setProducts(shopFiltered);
       } catch {
         // ignore
       } finally {
@@ -257,6 +264,15 @@ export default function QuotesPage() {
     },
     [activeShopId]
   );
+
+  // Réinitialiser la page et recharger quand on change de boutique dans le ShopSelector
+  useEffect(() => {
+    setPage(1);
+    if (isFormOpen && !editingQuote) {
+      setLines([]);
+      loadFormCatalog(productSearch);
+    }
+  }, [activeShopId]);
 
   useEffect(() => {
     if (!isFormOpen) return;
@@ -564,11 +580,16 @@ export default function QuotesPage() {
     }
   };
 
-  // PDF Preview / Download
+  // PDF Preview / Download (avec passage de quote et currentShop pour impression/PDF A4 100% résiliente)
   const handlePreviewPdf = async (quote: Quote) => {
     setPdfLoadingId(quote.id);
     try {
-      await QuoteService.previewQuotePdf(quote.id, quote.quoteNumber);
+      await QuoteService.previewQuotePdf(
+        quote.id,
+        quote.quoteNumber,
+        quote,
+        currentShop
+      );
     } catch (err: any) {
       showToast(
         err?.response?.data?.message || "Impossible de générer le PDF du devis.",
@@ -582,8 +603,13 @@ export default function QuotesPage() {
   const handleDownloadPdf = async (quote: Quote) => {
     setPdfLoadingId(quote.id);
     try {
-      await QuoteService.downloadQuotePdf(quote.id, quote.quoteNumber);
-      showToast(`PDF ${quote.quoteNumber}.pdf téléchargé`, "success");
+      await QuoteService.downloadQuotePdf(
+        quote.id,
+        quote.quoteNumber,
+        quote,
+        currentShop
+      );
+      showToast(`Document ${quote.quoteNumber} prêt`, "success");
     } catch (err: any) {
       showToast(
         err?.response?.data?.message || "Impossible de télécharger le PDF.",

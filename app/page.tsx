@@ -18,6 +18,11 @@ import {
   ShieldCheck,
   Zap,
   FileText,
+  ShoppingCart,
+  Wrench,
+  Store,
+  Boxes,
+  QrCode,
 } from "lucide-react";
 
 /* ─────────────── Contenu & Secteurs Métiers ─────────────── */
@@ -28,8 +33,8 @@ interface SectorItem {
   badge: string;
   headline: string;
   description: string;
-  icon3D: string;
-  fallbackIcon3D: string;
+  Icon: React.FC<{ className?: string }>;
+  iconBg: string;
   metricLabel: string;
   metricValue: string;
   features: string[];
@@ -50,8 +55,8 @@ const businessSectors: SectorItem[] = [
     headline: "Scan ultra-rapide, vrac & suivi DLC",
     description:
       "Encaissez vos clients à la chaîne au code-barres, gérez le détail comme les packs et éliminez les pertes avec la traçabilité des dates limites de consommation (DLC).",
-    icon3D: "/icons_3D/shopping-removebg-preview.png",
-    fallbackIcon3D: "/icons_3d/shopping.jpg",
+    Icon: ShoppingCart,
+    iconBg: "from-blue-600 to-indigo-700",
     metricLabel: "Vitesse moyenne de caisse",
     metricValue: "< 12 sec",
     features: [
@@ -78,8 +83,8 @@ const businessSectors: SectorItem[] = [
     headline: "Vente au mètre, devis proforma & multi-dépôts",
     description:
       "Bénéficiez d'une souplesse totale pour chiffrer vos devis chantiers (détail ou gros), générer le PDF A4 et convertir en vente réelle en 1 clic.",
-    icon3D: "/icons_3D/entrepot-removebg-preview.png",
-    fallbackIcon3D: "/icons_3d/entrepot.jpg",
+    Icon: Wrench,
+    iconBg: "from-red-600 to-rose-700",
     metricLabel: "Fiabilité stocks lourds",
     metricValue: "99.8%",
     features: [
@@ -106,8 +111,8 @@ const businessSectors: SectorItem[] = [
     headline: "Tarification dynamique & Fidélité clients",
     description:
       "Basculez instantanément entre prix détail et prix de gros, imprimez vos étiquettes code-barres en boutique et suivez les comptes clients VIP.",
-    icon3D: "/icons_3D/caisse-removebg-preview.png",
-    fallbackIcon3D: "/icons_3d/caisse.jpg",
+    Icon: Store,
+    iconBg: "from-emerald-600 to-teal-700",
     metricLabel: "Gain de temps inventaire",
     metricValue: "× 3 plus vite",
     features: [
@@ -134,8 +139,8 @@ const businessSectors: SectorItem[] = [
     headline: "Numéros de lot, FEFO & Alertes péremption",
     description:
       "Assurez une conformité sans faille : traçabilité stricte par numéro de lot, calcul FEFO (premier périmé, premier sorti) et suivi rigoureux des créances.",
-    icon3D: "/icons_3D/product-removebg-preview.png",
-    fallbackIcon3D: "/icons_3d/product.jpg",
+    Icon: Boxes,
+    iconBg: "from-amber-500 to-orange-600",
     metricLabel: "Sécurité traçabilité",
     metricValue: "100% conforme",
     features: [
@@ -162,8 +167,8 @@ const businessSectors: SectorItem[] = [
     headline: "Références SKU, Codes-barres & Devis Pro",
     description:
       "Identifiez chaque référence au scanner caméra ou douchette laser, éditez des devis proforma officiels et suivez l'historique complet par client.",
-    icon3D: "/icons_3D/code_bar-removebg-preview.png",
-    fallbackIcon3D: "/icons_3d/code_bar.jpg",
+    Icon: QrCode,
+    iconBg: "from-indigo-600 to-blue-700",
     metricLabel: "Précision de caisse",
     metricValue: "Zéro écart",
     features: [
@@ -190,8 +195,8 @@ const businessSectors: SectorItem[] = [
     headline: "Devis A4, Conversion 1-Clic & Recouvrement",
     description:
       "Établissez des devis sans impacter votre stock, envoyez-les sur WhatsApp ou en PDF A4, puis convertissez-les en vente réelle dès accord du client.",
-    icon3D: "/icons_3D/invoice-removebg-preview.png",
-    fallbackIcon3D: "/icons_3d/invoice.jpg",
+    Icon: FileText,
+    iconBg: "from-rose-600 to-red-700",
     metricLabel: "Conversion en caisse",
     metricValue: "En 1 clic",
     features: [
@@ -257,33 +262,6 @@ const ease = [0.22, 1, 0.36, 1] as const;
 const fmt = (n: number) => n.toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ");
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
-
-function SmartIcon3D({
-  src,
-  fallback,
-  alt,
-  className,
-}: {
-  src: string;
-  fallback: string;
-  alt: string;
-  className?: string;
-}) {
-  const [imgSrc, setImgSrc] = useState(src);
-  useEffect(() => {
-    setImgSrc(src);
-  }, [src]);
-  return (
-    <img
-      src={imgSrc}
-      alt={alt}
-      onError={() => {
-        if (imgSrc !== fallback) setImgSrc(fallback);
-      }}
-      className={className}
-    />
-  );
-}
 
 function AnimatedNumber({ value, reduce }: { value: number; reduce: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -765,6 +743,7 @@ function BusinessSectorShowcase({ reduce }: { reduce: boolean }) {
       <div className="mb-8 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none sm:flex-wrap sm:justify-center">
         {businessSectors.map((sector, idx) => {
           const isCurrent = idx === selectedIndex;
+          const SectorIcon = sector.Icon;
           return (
             <button
               key={sector.id}
@@ -776,17 +755,16 @@ function BusinessSectorShowcase({ reduce }: { reduce: boolean }) {
                   : "bg-white/10 text-white/85 hover:bg-white/20 hover:text-white border border-white/10"
               }`}
             >
-              <SmartIcon3D
-                src={sector.icon3D}
-                fallback={sector.fallbackIcon3D}
-                alt=""
-                className={`h-5 w-5 rounded object-contain transition-transform duration-300 ${
-                  isCurrent ? "scale-110" : "opacity-80 group-hover:scale-105"
+              <SectorIcon
+                className={`h-4 w-4 transition-transform duration-300 ${
+                  isCurrent
+                    ? "text-secondary scale-110"
+                    : "text-white/80 group-hover:scale-105"
                 }`}
               />
               <span>{sector.name}</span>
               {isCurrent && (
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="h-2 w-2 rounded-full bg-secondary animate-pulse" />
               )}
             </button>
           );
@@ -857,7 +835,7 @@ function BusinessSectorShowcase({ reduce }: { reduce: boolean }) {
               </div>
             </div>
 
-            {/* Colonne droite : Icône 3D en lévitation + Carte document métier */}
+            {/* Colonne droite : Icône par défaut en lévitation + Carte document métier */}
             <div className="relative flex flex-col items-center">
               <div className="relative mb-5 flex justify-center">
                 <motion.div
@@ -867,14 +845,9 @@ function BusinessSectorShowcase({ reduce }: { reduce: boolean }) {
                     repeat: Infinity,
                     ease: "easeInOut",
                   }}
-                  className="relative flex items-center justify-center"
+                  className={`flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-3xl bg-gradient-to-br ${activeSector.iconBg} text-white shadow-[0_20px_35px_rgba(0,0,0,0.35)] ring-4 ring-white/20`}
                 >
-                  <SmartIcon3D
-                    src={activeSector.icon3D}
-                    fallback={activeSector.fallbackIcon3D}
-                    alt={activeSector.name}
-                    className="h-28 w-28 sm:h-36 sm:w-36 rounded-2xl object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.45)]"
-                  />
+                  <activeSector.Icon className="h-11 w-11 sm:h-14 sm:w-14 drop-shadow" />
                 </motion.div>
               </div>
 
@@ -933,6 +906,7 @@ function BusinessSectorShowcase({ reduce }: { reduce: boolean }) {
       <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 sm:gap-4">
         {businessSectors.map((sec, i) => {
           const isSelected = i === selectedIndex;
+          const SecIcon = sec.Icon;
           return (
             <button
               key={sec.id}
@@ -944,16 +918,15 @@ function BusinessSectorShowcase({ reduce }: { reduce: boolean }) {
                   : "bg-white/[0.08] hover:bg-white/[0.16] text-white border border-white/10 hover:border-white/20"
               }`}
             >
-              <SmartIcon3D
-                src={sec.icon3D}
-                fallback={sec.fallbackIcon3D}
-                alt=""
-                className={`h-11 w-11 rounded-xl object-contain transition-transform duration-300 ${
+              <div
+                className={`flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${sec.iconBg} text-white shadow-md transition-transform duration-300 ${
                   isSelected
                     ? "scale-110"
                     : "group-hover:scale-110 opacity-90"
                 }`}
-              />
+              >
+                <SecIcon className="h-5 w-5" />
+              </div>
               <span className="mt-2.5 text-xs sm:text-sm font-semibold line-clamp-1">
                 {sec.name}
               </span>
@@ -989,7 +962,7 @@ function HeroAnimatedTitle({ reduce }: { reduce: boolean }) {
         <motion.div
           aria-hidden
           animate={{
-            opacity: [0.25, 0.55, 0.25],
+            opacity: [0.22, 0.5, 0.22],
             scale: [0.95, 1.05, 0.95],
           }}
           transition={{
@@ -997,7 +970,7 @@ function HeroAnimatedTitle({ reduce }: { reduce: boolean }) {
             repeat: Infinity,
             ease: "easeInOut",
           }}
-          className="pointer-events-none absolute -inset-x-8 -inset-y-4 -z-10 rounded-full bg-gradient-to-r from-primary/25 via-accent/35 to-blue-500/25 blur-3xl"
+          className="pointer-events-none absolute -inset-x-8 -inset-y-4 -z-10 rounded-full bg-gradient-to-r from-primary/25 via-secondary/30 to-primary/20 blur-3xl"
         />
       )}
 
@@ -1006,9 +979,10 @@ function HeroAnimatedTitle({ reduce }: { reduce: boolean }) {
         className="relative text-[clamp(2.65rem,5.2vw,4.9rem)] font-extrabold leading-[1.08] tracking-tight overflow-visible flex items-baseline max-w-full"
       >
         {letters.map((l, i) => {
-          const isAccentPart = i >= 2;
-          const letterColor = isAccentPart
-            ? "text-accent dark:text-sky-400"
+          // Respect des couleurs du logo : "SP" en Bleu (#003b95) et "Services" en Rouge (#ef3340)
+          const isRedPart = i >= 2;
+          const letterColor = isRedPart
+            ? "text-secondary dark:text-red-400"
             : "text-primary dark:text-blue-400";
 
           return (
@@ -1031,9 +1005,9 @@ function HeroAnimatedTitle({ reduce }: { reduce: boolean }) {
                     ? {
                         y: [0, -5, 0],
                         filter: [
-                          "drop-shadow(0 0 0px rgba(0, 163, 224, 0))",
-                          "drop-shadow(0 4px 12px rgba(0, 163, 224, 0.45))",
-                          "drop-shadow(0 0 0px rgba(0, 163, 224, 0))",
+                          "drop-shadow(0 0 0px rgba(239, 51, 64, 0))",
+                          "drop-shadow(0 4px 12px rgba(239, 51, 64, 0.35))",
+                          "drop-shadow(0 0 0px rgba(239, 51, 64, 0))",
                         ],
                       }
                     : { y: 0, opacity: 1 }
@@ -1072,7 +1046,7 @@ function HeroAnimatedTitle({ reduce }: { reduce: boolean }) {
               repeat: Infinity,
               ease: "linear",
             }}
-            className="absolute -top-2 sm:-top-3 right-0 select-none pointer-events-none text-accent text-base sm:text-2xl font-normal drop-shadow-[0_0_10px_rgba(0,163,224,0.8)]"
+            className="absolute -top-2 sm:-top-3 right-0 select-none pointer-events-none text-secondary text-base sm:text-2xl font-normal drop-shadow-[0_0_10px_rgba(239,51,64,0.75)]"
           >
             ✦
           </motion.span>
@@ -1103,7 +1077,7 @@ export default function Home() {
         <motion.div
           aria-hidden
           style={{ scaleX: progress }}
-          className="fixed inset-x-0 top-0 z-[60] h-0.5 origin-left bg-accent"
+          className="fixed inset-x-0 top-0 z-[60] h-0.5 origin-left bg-secondary"
         />
 
         {/* ── Barre du haut (Fond Blanc / Clair) ── */}
@@ -1124,7 +1098,7 @@ export default function Home() {
               />
               <span className="text-base sm:text-xl font-bold tracking-tight text-foreground flex items-center">
                 <span className="text-primary">SP</span>
-                <span className="text-accent group-hover:text-primary transition-colors">
+                <span className="text-secondary group-hover:text-primary transition-colors">
                   Services
                 </span>
               </span>
@@ -1351,7 +1325,7 @@ export default function Home() {
                       transition={{ duration: 0.5, ease }}
                       className="flex items-center gap-2.5 border-b border-white/10 pb-3"
                     >
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />{" "}
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-secondary" />{" "}
                       {t}
                     </motion.li>
                   ))}
@@ -1359,7 +1333,7 @@ export default function Home() {
                 <div className="flex flex-wrap items-center gap-3">
                   <Link
                     href="/register"
-                    className="group inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-7 py-4 text-sm font-semibold text-slate-900 transition-all hover:-translate-y-0.5 hover:brightness-110 sm:w-fit"
+                    className="group inline-flex w-full items-center justify-center gap-2 rounded-lg bg-secondary px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-secondary/30 transition-all hover:-translate-y-0.5 hover:brightness-110 sm:w-fit"
                   >
                     <span>Créer mon compte gratuitement</span>
                     <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />

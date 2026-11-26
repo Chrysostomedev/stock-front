@@ -113,8 +113,8 @@ function RegisterProductPanel({ reduce }: { reduce: boolean }) {
         <div className="flex items-center justify-between text-sm text-white/70">
           <span className="flex items-center gap-2 text-xs font-bold text-white/80">
             <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-70" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-secondary opacity-70" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-secondary" />
             </span>
             Activation instantanée
           </span>
@@ -146,7 +146,7 @@ function RegisterProductPanel({ reduce }: { reduce: boolean }) {
                 <div
                   className={`p-2.5 rounded-xl shrink-0 ${
                     isHighlight
-                      ? "bg-accent text-white"
+                      ? "bg-secondary text-white"
                       : "bg-white/10 text-white/80"
                   }`}
                 >
@@ -174,7 +174,7 @@ function RegisterProductPanel({ reduce }: { reduce: boolean }) {
           >
             {m}
             <motion.span
-              className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-accent"
+              className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-secondary"
               animate={{ scaleX: activeModule === i ? 1 : 0 }}
               transition={{ duration: 0.5, ease }}
             />
@@ -277,7 +277,7 @@ export default function RegisterPage() {
               />
               <span className="text-sm sm:text-base font-bold tracking-tight">
                 <span className="text-primary">SP</span>
-                <span className="text-accent">Services</span>
+                <span className="text-secondary">Services</span>
               </span>
             </Link>
             <Link

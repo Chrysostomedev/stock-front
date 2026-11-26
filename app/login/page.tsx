@@ -119,8 +119,8 @@ function ProductPanel({ reduce }: { reduce: boolean }) {
           <span>Ventes du jour · Boutique Principale</span>
           <span className="flex items-center gap-2">
             <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-70" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-secondary opacity-70" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-secondary" />
             </span>
             En direct
           </span>
@@ -136,7 +136,7 @@ function ProductPanel({ reduce }: { reduce: boolean }) {
             <motion.div
               key={k}
               className={`flex-1 origin-bottom rounded-t ${
-                k === bars.length - 1 ? "bg-accent" : "bg-white/25"
+                k === bars.length - 1 ? "bg-secondary" : "bg-white/25"
               }`}
               style={{ height: `${h}%` }}
               initial={{ scaleY: 0 }}
@@ -178,7 +178,7 @@ function ProductPanel({ reduce }: { reduce: boolean }) {
           >
             {m}
             <motion.span
-              className="absolute inset-x-0 bottom-0 h-px origin-left bg-accent"
+              className="absolute inset-x-0 bottom-0 h-px origin-left bg-secondary"
               animate={{ scaleX: activeModule === i ? 1 : 0 }}
               transition={{ duration: 0.5, ease }}
             />
@@ -295,7 +295,7 @@ export default function LoginPage() {
               />
               <span className="text-sm sm:text-base font-bold tracking-tight">
                 <span className="text-primary">SP</span>
-                <span className="text-accent">Services</span>
+                <span className="text-secondary">Services</span>
               </span>
             </Link>
             <Link

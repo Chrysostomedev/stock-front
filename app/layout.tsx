@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ToastProvider } from "@/contexts/ToastContext";
 import { SidebarProvider } from "@/contexts/SidebarContext";
@@ -10,11 +10,14 @@ import "./globals.css";
 import { AuthProvider } from "./context/useContext";
 import PwaRegister from "@/components/PwaRegister";
 
+export const viewport: Viewport = {
+  themeColor: "#003b95",
+};
+
 export const metadata: Metadata = {
   title: "SP Management Services",
   description: "Application globale de gestion et de suivi des stocks de SPSERVICE",
   manifest: "/manifest.json",
-  themeColor: "#2563EB",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
