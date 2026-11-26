@@ -1,6 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  AnimatePresence,
+  MotionConfig,
+  animate,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
 import { useAuth } from "@/hooks/useAuth";
 import {
   Lock,
@@ -8,19 +16,184 @@ import {
   EyeOff,
   Phone,
   AlertCircle,
-  ShieldCheck,
-  Zap,
-  LogIn,
-  CheckCircle2,
-  Wifi,
-  BarChart3,
-  RefreshCw,
-  Building2,
+  ArrowRight,
   MessageCircle,
 } from "lucide-react";
 
+/* ─────────────── Utilitaires visuels ─────────────── */
+
+const ease = [0.22, 1, 0.36, 1] as const;
+const fmt = (n: number) =>
+  n.toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ");
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+const inputBase =
+  "h-12 w-full rounded-lg border bg-card pl-11 text-sm text-foreground outline-none transition placeholder:text-foreground/40 focus:ring-4";
+
+const formVariants = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.07, delayChildren: 0.15 } },
+};
+const itemVariants = {
+  hidden: { opacity: 0, y: 14 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease } },
+};
+
+function AnimatedNumber({ value, reduce }: { value: number; reduce: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const prev = useRef(value);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (reduce) {
+      node.textContent = fmt(value);
+      prev.current = value;
+      return;
+    }
+    const controls = animate(prev.current, value, {
+      duration: 0.7,
+      ease: "easeOut",
+      onUpdate: (v) => {
+        node.textContent = fmt(Math.round(v));
+      },
+    });
+    prev.current = value;
+    return () => controls.stop();
+  }, [value, reduce]);
+  return <span ref={ref}>{fmt(value)}</span>;
+}
+
+/* ─────────────── Panneau produit animé (desktop) ─────────────── */
+
+const sales = [
+  { n: "Riz parfumé 5 kg", a: 4500 },
+  { n: "Huile végétale 1 L", a: 3000 },
+  { n: "Sucre en poudre 1 kg", a: 2250 },
+  { n: "Ciment CPJ 42.5 (Sac 50 kg)", a: 4800 },
+  { n: "Eau minérale 6 × 1,5 L", a: 2400 },
+];
+const modules = ["Caisse POS", "Devis Proforma", "Stock & DLC", "Rapports"];
+const bars = [38, 52, 44, 66, 58, 74, 62, 81, 70, 90, 78, 100];
+
+function ProductPanel({ reduce }: { reduce: boolean }) {
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (reduce) return;
+    const t = setInterval(() => setTick((v) => v + 1), 2200);
+    return () => clearInterval(t);
+  }, [reduce]);
+
+  const total =
+    1240000 +
+    Array.from({ length: tick }).reduce<number>(
+      (s, _, i) => s + sales[i % sales.length].a,
+      0
+    );
+  const recent = Array.from({ length: Math.min(tick + 1, 3) }).map((_, k) => {
+    const idx = tick - k;
+    return {
+      id: idx,
+      ...sales[((idx % sales.length) + sales.length) % sales.length],
+    };
+  });
+  const activeModule = tick % modules.length;
+
+  return (
+    <div className="relative hidden overflow-hidden bg-primary text-white lg:flex lg:flex-col lg:justify-between lg:px-14 lg:py-14">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.07)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:linear-gradient(to_bottom,black_20%,transparent_95%)]"
+      />
+
+      <motion.div
+        initial={{ opacity: 0, x: 30 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.9, delay: 0.3, ease }}
+        aria-hidden
+        className="relative"
+      >
+        <div className="flex items-center justify-between text-sm text-white/70">
+          <span>Ventes du jour · Boutique Principale</span>
+          <span className="flex items-center gap-2">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-70" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+            </span>
+            En direct
+          </span>
+        </div>
+
+        <p className="mt-4 text-6xl font-semibold tracking-tight tabular-nums xl:text-7xl">
+          <AnimatedNumber value={total} reduce={reduce} />{" "}
+          <span className="text-3xl text-white/70">F</span>
+        </p>
+
+        <div className="mt-10 flex h-32 items-end gap-2">
+          {bars.map((h, k) => (
+            <motion.div
+              key={k}
+              className={`flex-1 origin-bottom rounded-t ${
+                k === bars.length - 1 ? "bg-accent" : "bg-white/25"
+              }`}
+              style={{ height: `${h}%` }}
+              initial={{ scaleY: 0 }}
+              animate={{ scaleY: 1 }}
+              transition={{ duration: 0.8, delay: 0.5 + k * 0.05, ease }}
+            />
+          ))}
+        </div>
+
+        <ul className="mt-10 border-t border-white/20">
+          <AnimatePresence initial={false} mode="popLayout">
+            {recent.map((s) => (
+              <motion.li
+                key={s.id}
+                layout
+                initial={{ opacity: 0, y: -16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.5, ease }}
+                className="flex items-center justify-between border-b border-white/20 py-3.5 text-sm"
+              >
+                <span>{s.n}</span>
+                <span className="tabular-nums text-white/70">
+                  + {fmt(s.a)} F
+                </span>
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
+      </motion.div>
+
+      <div className="relative mt-10 flex items-center gap-6 text-sm" aria-hidden>
+        {modules.map((m, i) => (
+          <span
+            key={m}
+            className={`relative pb-2 transition-colors duration-500 ${
+              activeModule === i ? "text-white font-semibold" : "text-white/45"
+            }`}
+          >
+            {m}
+            <motion.span
+              className="absolute inset-x-0 bottom-0 h-px origin-left bg-accent"
+              animate={{ scaleX: activeModule === i ? 1 : 0 }}
+              transition={{ duration: 0.5, ease }}
+            />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────── Page de Connexion ─────────────── */
+
 export default function LoginPage() {
   const { login } = useAuth();
+  const reduce = !!useReducedMotion();
 
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -29,7 +202,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Pré-remplir le numéro si l'utilisateur avait coché "Se souvenir de moi"
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedPhone = localStorage.getItem("remembered_login_phone");
@@ -39,7 +211,6 @@ export default function LoginPage() {
     }
   }, []);
 
-  /** Nettoie les espaces, tirets et points tout en conservant le préfixe s'il est fourni */
   const normalizePhone = (raw: string): string => {
     return raw.replace(/[\s\-\.]/g, "");
   };
@@ -50,7 +221,9 @@ export default function LoginPage() {
     setError("");
 
     if (!phone || !password) {
-      setError("Veuillez renseigner votre numéro de téléphone et votre mot de passe.");
+      setError(
+        "Veuillez renseigner votre numéro de téléphone et votre mot de passe."
+      );
       setLoading(false);
       return;
     }
@@ -72,10 +245,7 @@ export default function LoginPage() {
       }
 
       await login({ phone: normalizedPhone, password });
-      // La redirection est gérée automatiquement dans useAuth selon le rôle
     } catch (err: any) {
-      console.error("Login error:", err.message || err);
-
       const status = err.response?.status;
       const backendMessage = err.response?.data?.message;
 
@@ -84,15 +254,24 @@ export default function LoginPage() {
       } else if (status === 401) {
         setError("Mot de passe incorrect. Veuillez vérifier votre saisie.");
       } else if (status === 400) {
-        const raw = Array.isArray(backendMessage) ? backendMessage.join(", ") : backendMessage || "";
+        const raw = Array.isArray(backendMessage)
+          ? backendMessage.join(", ")
+          : backendMessage || "";
         const translated = raw
-          .replace(/phone must be a valid phone number/gi, "Format de numéro de téléphone invalide.")
+          .replace(
+            /phone must be a valid phone number/gi,
+            "Format de numéro de téléphone invalide."
+          )
           .replace(/password must be/gi, "Mot de passe invalide.")
           .replace(/must be a string/gi, "Champ invalide.")
           .replace(/should not be empty/gi, "Ce champ est obligatoire.");
         setError(translated || "Données de connexion invalides.");
       } else {
-        setError(backendMessage || err.message || "Erreur de connexion au serveur. Vérifiez votre réseau.");
+        setError(
+          backendMessage ||
+            err.message ||
+            "Erreur de connexion au serveur. Vérifiez votre réseau."
+        );
       }
     } finally {
       setLoading(false);
@@ -100,288 +279,200 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex bg-slate-950 font-sans selection:bg-[#003b95] selection:text-white relative overflow-hidden">
-      
-      {/* ── ARRIÈRE-PLAN SUBTIL ── */}
-      <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-[#003b95]/20 rounded-full blur-[130px]" />
-        <div className="absolute top-1/2 -right-40 w-[450px] h-[450px] bg-slate-800/40 rounded-full blur-[140px]" />
-        <div className="absolute -bottom-40 left-1/3 w-96 h-96 bg-[#003b95]/15 rounded-full blur-[130px]" />
-        <div
-          className="absolute inset-0 opacity-[0.025]"
-          style={{
-            backgroundImage: "radial-gradient(#ffffff 1px, transparent 1px)",
-            backgroundSize: "24px 24px",
-          }}
-        />
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════════
-          COLONNE GAUCHE (VITRINE CORPORATE SPSERVICE) — Desktop (lg+)
-         ══════════════════════════════════════════════════════════════ */}
-      <div className="hidden lg:flex lg:w-1/2 xl:w-7/12 flex-col justify-between p-12 xl:p-16 relative z-10 border-r border-slate-800/80 bg-slate-950/80 backdrop-blur-xl">
-        
-        {/* Haut : Logo officiel SPSERVICE & Titre */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-xl bg-white p-1.5 shadow-md border border-slate-200 flex items-center justify-center shrink-0">
-              <img
-                src="/img/logo.png"
-                alt="SPSERVICE"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div>
-              <span className="text-xl font-black text-white tracking-tight leading-none block">
-                SPSERVICE
-              </span>
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mt-1 block">
-                Plateforme de Gestion Commerciale & Stocks
-              </span>
-            </div>
-          </div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 text-xs font-semibold">
-            <Building2 className="w-3.5 h-3.5 text-[#003b95]" />
-            <span>Terminal d&apos;encaissement multi-boutiques & inventaire</span>
-          </div>
-        </div>
-
-        {/* Centre : Titre percutant & Piliers Métiers */}
-        <div className="my-auto py-10 space-y-8 max-w-xl">
-          <div className="space-y-3">
-            <h1 className="text-3xl xl:text-4xl font-black text-white tracking-tight leading-tight">
-              Gestion centralisée de vos ventes, magasins et flux financiers.
-            </h1>
-            <p className="text-sm xl:text-base text-slate-400 leading-relaxed font-medium">
-              Une infrastructure complète et sécurisée au service des équipes de terrain, caissiers et administrateurs.
-            </p>
-          </div>
-
-          {/* Cartes Métiers professionnelles */}
-          <div className="grid grid-cols-1 gap-3.5">
-            
-            <div className="flex items-start gap-4 p-4 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-slate-700 transition-colors">
-              <div className="p-2.5 rounded-lg bg-[#003b95]/15 text-[#3b82f6] border border-[#003b95]/30 shrink-0">
-                <Zap className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-white mb-0.5">
-                  Point de Vente Rapide & Scan Code-Barres
-                </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Encaissement accéléré via douchette ou caméra smartphone, gestion des tickets et modes de règlement.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-4 p-4 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-slate-700 transition-colors">
-              <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                <BarChart3 className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-white mb-0.5">
-                  Contrôle des Stocks, DLC & Rentabilité
-                </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Comptage physique des rayons, suivi des dates de péremption, marge brute en temps réel et exports comptables.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-4 p-4 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-slate-700 transition-colors">
-              <div className="p-2.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
-                <Wifi className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-white mb-0.5">
-                  Fonctionnement Continu Hors-Ligne
-                </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Garantie de continuité des encaissements sans interruption même en cas d&apos;indisponibilité Internet.
-                </p>
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        {/* Bas : Badge de sécurité & Crédits */}
-        <div className="pt-6 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-500 font-medium">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Sécurité certifiée SSL 256-bit • Authentification JWT</span>
-          </div>
-          <span>SPSERVICE © 2026</span>
-        </div>
-
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════════
-          COLONNE DROITE (FORMULAIRE D'AUTHENTIFICATION PRO)
-         ══════════════════════════════════════════════════════════════ */}
-      <div className="w-full lg:w-1/2 xl:w-5/12 flex flex-col justify-center items-center p-6 sm:p-10 md:p-12 relative z-10">
-        
-        {/* Conteneur Formulaire */}
-        <div className="w-full max-w-md space-y-8">
-          
-          {/* Logo en vue mobile */}
-          <div className="lg:hidden flex items-center gap-3 justify-center mb-2">
-            <div className="w-11 h-11 rounded-xl bg-white p-1.5 shadow-md border border-slate-200 flex items-center justify-center">
-              <img
-                src="/img/logo.png"
-                alt="SPSERVICE"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <span className="text-xl font-black text-white tracking-tight">SPSERVICE</span>
-          </div>
-
-          {/* En-tête professionnel sans emoji ni artifices */}
-          <div className="text-left space-y-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#003b95]/20 border border-[#003b95]/40 flex items-center justify-center text-[#3b82f6]">
-                <LogIn className="w-4 h-4" />
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                Authentification
-              </h2>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-400 font-medium">
-              Veuillez saisir vos identifiants pour ouvrir votre session de travail.
-            </p>
-          </div>
-
-          {/* Formulaire Principal */}
-          <form onSubmit={handleLogin} className="space-y-5">
-            
-            {/* Champ Téléphone */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center justify-between">
-                <span>Numéro de téléphone</span>
-                <span className="text-[10px] text-slate-500 font-semibold normal-case">Identifiant utilisateur</span>
-              </label>
-              
-              <div className="relative group">
-                <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-2 pr-2.5 border-r border-slate-700 text-slate-400 group-focus-within:text-[#3b82f6] group-focus-within:border-[#003b95] transition-colors">
-                  <Phone className="w-4 h-4" />
-                  <span className="text-xs font-bold text-slate-300 font-mono">+225</span>
-                </div>
-                
-                <input
-                  type="tel"
-                  placeholder="07 01 02 03 04"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 focus:border-[#003b95] focus:ring-2 focus:ring-[#003b95]/25 rounded-xl pl-24 pr-4 py-3.5 text-sm text-white placeholder-slate-500 font-mono font-medium outline-none transition-all"
-                  autoComplete="tel"
-                  disabled={loading}
-                />
-              </div>
-            </div>
-
-            {/* Champ Mot de Passe */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                Mot de passe
-              </label>
-
-              <div className="relative group">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#3b82f6] transition-colors">
-                  <Lock className="w-4 h-4" />
-                </span>
-
-                <input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="••••••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 focus:border-[#003b95] focus:ring-2 focus:ring-[#003b95]/25 rounded-xl pl-11 pr-11 py-3.5 text-sm text-white placeholder-slate-500 outline-none transition-all font-mono"
-                  autoComplete="current-password"
-                  disabled={loading}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors p-1 cursor-pointer"
-                  tabIndex={-1}
-                  title={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {/* Options : Se souvenir de moi */}
-            <div className="flex items-center justify-between text-xs pt-1">
-              <label className="flex items-center gap-2 cursor-pointer select-none text-slate-400 hover:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-[#003b95] focus:ring-[#003b95] accent-[#003b95] cursor-pointer"
-                />
-                <span>Mémoriser mon numéro</span>
-              </label>
-
-              <span className="text-[11px] font-bold text-slate-500">
-                Redirection automatique
-              </span>
-            </div>
-
-            {/* Message d'Erreur Stylisé */}
-            {error && (
-              <div className="flex items-start gap-3 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold animate-in fade-in slide-in-from-top-1 duration-200">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-                <div className="flex-1 leading-relaxed">{error}</div>
-              </div>
-            )}
-
-            {/* BOUTON BLEU PUR OFFICIEL (SPSERVICE) */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-[#003b95] hover:bg-[#002f77] active:bg-[#002660] text-white font-bold py-3.5 px-6 text-sm tracking-wide shadow-md shadow-[#003b95]/30 disabled:opacity-50 disabled:pointer-events-none transition-all flex items-center justify-center gap-2 cursor-pointer select-none"
+    <MotionConfig reducedMotion="user">
+      <div className="grid min-h-screen bg-background text-foreground font-sans antialiased lg:grid-cols-2">
+        {/* ── Colonne formulaire (Fond Blanc / Clair) ── */}
+        <div className="flex min-h-screen flex-col">
+          <header className="flex h-16 items-center justify-between px-5 sm:h-20 sm:px-10">
+            <Link
+              href="/"
+              className={`flex items-center gap-2.5 rounded-md ${focusRing}`}
             >
-              {loading ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin text-white" />
-                  <span>Connexion en cours...</span>
-                </>
-              ) : (
-                <span>Se connecter</span>
-              )}
-            </button>
+              <img
+                src="/img/logo.png"
+                alt="SP Services"
+                className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg object-contain"
+              />
+              <span className="text-sm sm:text-base font-bold tracking-tight">
+                <span className="text-primary">SP</span>
+                <span className="text-accent">Services</span>
+              </span>
+            </Link>
+            <Link
+              href="/"
+              className={`rounded-md px-2 py-1 text-sm text-foreground/60 transition-colors hover:text-foreground ${focusRing}`}
+            >
+              Retour à l&apos;accueil
+            </Link>
+          </header>
 
-          </form>
-
-          {/* Assistance & Rôles */}
-          <div className="pt-6 border-t border-slate-800/80 text-center space-y-3">
-            <p className="text-xs text-slate-400">
-              Difficulté de connexion ?{" "}
-              <a
-                href="https://wa.me/2250506832678?text=Bonjour%20administrateur,%20j'ai%20besoin%20d'aide%20pour%20me%20connecter%20sur%20SPSERVICE."
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#3b82f6] hover:text-[#60a5fa] font-bold hover:underline inline-flex items-center gap-1.5 transition-colors"
-                title="Contacter l'administrateur sur WhatsApp (05 06 83 26 78)"
+          <main className="flex flex-1 items-center px-5 pb-16 pt-6 sm:px-10">
+            <motion.div
+              variants={formVariants}
+              initial="hidden"
+              animate="visible"
+              className="mx-auto w-full max-w-md"
+            >
+              <motion.h1
+                variants={itemVariants}
+                className="text-5xl font-semibold text-center leading-none tracking-tight text-primary sm:text-6xl"
               >
-                <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Contactez l&apos;admin sur WhatsApp (05 06 83 26 78)</span>
-              </a>
-            </p>
+                Connexion
+              </motion.h1>
+              <motion.p
+                variants={itemVariants}
+                className="mt-3 text-center text-sm text-foreground/60"
+              >
+                Accédez à votre espace caisse, stock et administration.
+              </motion.p>
 
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-slate-900 border border-slate-800 text-[11px] text-slate-500 font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Accès Caissier, Gérant, Administrateur</span>
-            </div>
-          </div>
+              <form
+                onSubmit={handleLogin}
+                className="mt-9 flex flex-col gap-4"
+              >
+                {/* Champ téléphone */}
+                <motion.div
+                  variants={itemVariants}
+                  className="relative flex items-center"
+                >
+                  <label htmlFor="phone" className="sr-only">
+                    Numéro de téléphone
+                  </label>
+                  <span className="pointer-events-none absolute left-4 text-foreground/40">
+                    <Phone className="h-4 w-4" />
+                  </span>
+                  <input
+                    id="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="Numéro de téléphone (ex: 07 01 02 03 04)"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    disabled={loading}
+                    className={`${inputBase} pr-4 border-border focus:border-primary focus:ring-primary/15`}
+                  />
+                </motion.div>
 
+                {/* Champ mot de passe */}
+                <motion.div
+                  variants={itemVariants}
+                  className="relative flex items-center"
+                >
+                  <label htmlFor="password" className="sr-only">
+                    Mot de passe
+                  </label>
+                  <span className="pointer-events-none absolute left-4 text-foreground/40">
+                    <Lock className="h-4 w-4" />
+                  </span>
+                  <input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="Mot de passe"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={loading}
+                    className={`${inputBase} pr-12 border-border focus:border-primary focus:ring-primary/15`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={
+                      showPassword
+                        ? "Masquer le mot de passe"
+                        : "Afficher le mot de passe"
+                    }
+                    className={`absolute right-2 cursor-pointer rounded-md p-2 text-foreground/40 transition-colors hover:text-foreground ${focusRing}`}
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </motion.div>
+
+                {/* Se souvenir de moi */}
+                <motion.div
+                  variants={itemVariants}
+                  className="flex items-center justify-between pt-0.5"
+                >
+                  <label
+                    htmlFor="rememberMe"
+                    className="flex items-center gap-2.5 cursor-pointer select-none text-xs text-foreground/75 hover:text-foreground transition-colors"
+                  >
+                    <input
+                      id="rememberMe"
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="h-4 w-4 rounded border-border text-primary focus:ring-primary/25 cursor-pointer accent-primary"
+                    />
+                    <span className="font-semibold">Se souvenir de moi</span>
+                  </label>
+
+                  <a
+                    href="https://wa.me/2250506832678?text=Bonjour%20administrateur,%20j'ai%20besoin%20d'aide%20pour%20me%20connecter%20sur%20SPSERVICE."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>Besoin d&apos;aide ?</span>
+                  </a>
+                </motion.div>
+
+                {/* Message d'erreur dynamique */}
+                <AnimatePresence initial={false}>
+                  {error && (
+                    <motion.div
+                      key="error"
+                      role="alert"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.3, ease }}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex items-start gap-2.5 rounded-lg border border-secondary/30 bg-secondary/5 p-3.5 text-sm text-secondary">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />
+                        <span className="leading-relaxed">{error}</span>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Boutons */}
+                <motion.div
+                  variants={itemVariants}
+                  className="mt-2 flex flex-col gap-3"
+                >
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className={`group flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-white shadow-[0_10px_25px_-10px_rgba(0,59,149,0.7)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
+                  >
+                    {loading ? "Connexion..." : "Se connecter"}
+                    {!loading && (
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    )}
+                  </button>
+                  <Link
+                    href="/register"
+                    className={`flex h-12 w-full items-center justify-center rounded-lg border border-border bg-card text-sm font-medium transition-colors hover:border-primary hover:text-primary ${focusRing}`}
+                  >
+                    Créer un compte
+                  </Link>
+                </motion.div>
+              </form>
+            </motion.div>
+          </main>
         </div>
 
+        {/* ── Colonne visuelle (desktop) ── */}
+        <ProductPanel reduce={reduce} />
       </div>
-
-    </div>
+    </MotionConfig>
   );
 }

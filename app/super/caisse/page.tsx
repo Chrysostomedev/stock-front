@@ -10,6 +10,8 @@ import CategoryService, { Category } from "@/services/category.service";
 import ShopService, { Shop } from "@/services/shop.service";
 import CustomerService, { Customer } from "@/services/customer.service";
 import SaleService from "@/services/sale.service";
+import QuoteService from "@/services/quote.service";
+import { Quote } from "@/types/quote.types";
 import CashSessionService from "@/services/super/cashSession.service";
 import CashierDashboardService from "@/services/super/cashierDashboard.service";
 import { CashSession } from "@/types/super";
@@ -23,7 +25,7 @@ import {
   Smartphone, Banknote, Wallet, User, X, LayoutGrid,
   List, ShoppingBag, Package,
   ChevronUp, Scissors, RefreshCw, Trash2,
-  Clock, Pause, Printer, ChevronLeft, ChevronRight, Camera
+  Clock, Pause, Printer, ChevronLeft, ChevronRight, Camera, FileText, Download
 } from "lucide-react";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { POS_STYLES } from "@/types/post-caise-super";
@@ -95,6 +97,8 @@ export default function SuperCaissePage() {
   const [mobileProvider, setMobileProvider] = useState<"ORANGE" | "MTN" | "WAVE">("WAVE");
   const [amountReceived, setAmountReceived] = useState<string>("");
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSavingQuote, setIsSavingQuote] = useState(false);
+  const [createdQuote, setCreatedQuote] = useState<Quote | null>(null);
   const [lastSaleId, setLastSaleId] = useState<string>("");
 
   /* Stats journalières caissière */
@@ -489,6 +493,50 @@ export default function SuperCaissePage() {
     setDiscountAmount(0);
     setMobileCartOpen(false);
     loadData();
+  };
+
+  /* ── Enregistrer le panier actuel comme Devis / Facture Proforma en 1 clic ── */
+  const handleSaveAsQuote = async () => {
+    if (cart.length === 0) return showToast("Panier vide", "error");
+    const targetShopId = user?.shopId || currentShop?.id;
+    if (!targetShopId || !user?.id) return showToast("Boutique non identifiée", "error");
+
+    let freeCustomerName = selectedCustomer?.name || "";
+    if (!selectedCustomer) {
+      const entered = prompt("Nom du client pour le devis / proforma (optionnel) :", "Client Comptoir");
+      if (entered === null) return;
+      freeCustomerName = entered.trim() || "Client Comptoir";
+    }
+
+    setIsSavingQuote(true);
+    try {
+      const created = await QuoteService.create({
+        shopId: targetShopId,
+        userId: user.id,
+        ...(selectedCustomer?.id ? { customerId: selectedCustomer.id } : {}),
+        ...(freeCustomerName ? { customerName: freeCustomerName } : {}),
+        ...(selectedCustomer?.phone ? { customerPhone: selectedCustomer.phone } : {}),
+        ...(selectedCustomer?.email ? { customerEmail: selectedCustomer.email } : {}),
+        ...(selectedCustomer?.address ? { customerAddress: selectedCustomer.address } : {}),
+        discountAmount: discAmt,
+        notes: "Devis établi depuis la caisse POS.",
+        items: cart.map((i) => ({
+          productId: i.product.id,
+          quantity: i.quantity,
+          unitPrice: i.product.sellingPrice,
+          discount: 0,
+        })),
+      });
+      showToast(`Devis ${created.quoteNumber} enregistré !`, "success");
+      setCreatedQuote(created);
+      setCart([]);
+      setDiscountAmount(0);
+      setMobileCartOpen(false);
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || "Impossible d'enregistrer le devis.", "error");
+    } finally {
+      setIsSavingQuote(false);
+    }
   };
 
   const handlePutOnHold = () => {
@@ -1084,6 +1132,33 @@ export default function SuperCaissePage() {
                 <CheckCircle2 size={18} />
                 {isProcessing ? "Traitement…" : `Valider · ${fmt(total)} XOF`}
               </button>
+
+              <button
+                type="button"
+                onClick={handleSaveAsQuote}
+                disabled={cart.length === 0 || isSavingQuote}
+                style={{
+                  width: "100%",
+                  padding: "11px",
+                  background: "transparent",
+                  color: "#93C5FD",
+                  border: "1px solid #2A4480",
+                  borderRadius: 10,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: ".06em",
+                  cursor: cart.length === 0 || isSavingQuote ? "not-allowed" : "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  opacity: cart.length === 0 || isSavingQuote ? 0.4 : 1,
+                }}
+              >
+                <FileText size={16} />
+                {isSavingQuote ? "Création du devis…" : "Enregistrer comme Devis / Proforma"}
+              </button>
             </div>
           </div>
         </div>
@@ -1343,8 +1418,35 @@ export default function SuperCaissePage() {
             )}
           </div>
 
-          {/* Footer Encaisser */}
-          <div className="pdt-footer">
+          {/* Footer Encaisser + Devis */}
+          <div className="pdt-footer" style={{ display: "flex", gap: 10 }}>
+            <button
+              type="button"
+              onClick={handleSaveAsQuote}
+              disabled={cart.length === 0 || isSavingQuote}
+              style={{
+                padding: "13px 18px",
+                background: "#1E3A8A",
+                color: "#fff",
+                border: "none",
+                borderRadius: 10,
+                fontSize: 12,
+                fontWeight: 800,
+                textTransform: "uppercase",
+                letterSpacing: ".06em",
+                cursor: cart.length === 0 || isSavingQuote ? "not-allowed" : "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                opacity: cart.length === 0 || isSavingQuote ? 0.35 : 1,
+                flexShrink: 0,
+              }}
+              title="Enregistrer le panier actuel comme Devis / Facture Proforma (sans impacter le stock)"
+            >
+              <FileText size={18} />
+              {isSavingQuote ? "Devis…" : "Devis / Proforma"}
+            </button>
             <button
               className="pdt-encaisser-btn"
               onClick={handleCheckout}
@@ -1476,6 +1578,59 @@ export default function SuperCaissePage() {
         onClose={() => setIsCameraScannerOpen(false)}
         onScan={handleBarcodeScan}
       />
+
+      {/* MODALE SUCCÈS CRÉATION DEVIS / PROFORMA DEPUIS LA CAISSE */}
+      {createdQuote && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 500, background: "rgba(0,0,0,.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+          <div style={{ background: "#fff", borderRadius: 20, padding: 26, maxWidth: 380, width: "100%", boxShadow: "0 20px 60px rgba(0,0,0,.25)", display: "flex", flexDirection: "column", gap: 18 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <div style={{ width: 48, height: 48, borderRadius: 14, background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <FileText size={24} style={{ color: "#2563EB" }} />
+              </div>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "#0F1E3D" }}>Devis {createdQuote.quoteNumber} créé !</div>
+                <div style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>
+                  Total : <strong>{fmt(createdQuote.totalAmount)} XOF</strong> (Stock non impacté)
+                </div>
+              </div>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <button
+                onClick={async () => {
+                  try {
+                    await QuoteService.previewQuotePdf(createdQuote.id, createdQuote.quoteNumber);
+                  } catch {
+                    showToast("Erreur lors de l'ouverture du PDF", "error");
+                  }
+                }}
+                style={{ width: "100%", padding: "12px", background: "#2563EB", border: "none", borderRadius: 12, fontSize: 12, fontWeight: 700, color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, textTransform: "uppercase" }}
+              >
+                <Printer size={16} />
+                Ouvrir / Imprimer le PDF A4
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    await QuoteService.downloadQuotePdf(createdQuote.id, createdQuote.quoteNumber);
+                  } catch {
+                    showToast("Erreur lors du téléchargement du PDF", "error");
+                  }
+                }}
+                style={{ width: "100%", padding: "11px", background: "#F1F5F9", border: "none", borderRadius: 12, fontSize: 12, fontWeight: 700, color: "#0F1E3D", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, textTransform: "uppercase" }}
+              >
+                <Download size={16} />
+                Télécharger ({createdQuote.quoteNumber}.pdf)
+              </button>
+              <button
+                onClick={() => setCreatedQuote(null)}
+                style={{ width: "100%", padding: "10px", background: "transparent", border: "1px solid #CBD5E1", borderRadius: 12, fontSize: 12, fontWeight: 700, color: "#64748B", cursor: "pointer", textTransform: "uppercase" }}
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODALE FAIL-SAFE PRODUIT NON TROUVÉ EN CAISSE */}
       <UnknownBarcodeModal
