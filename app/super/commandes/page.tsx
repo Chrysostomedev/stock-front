@@ -14,9 +14,10 @@ import {
   FileText, Search, Calendar, User, Clock,
   XCircle, RotateCcw, Printer, RefreshCw, ShoppingBag,
   ChevronDown, ChevronRight, AlertTriangle, CheckCircle2,
-  Package, ArrowLeftRight,
+  Package, ArrowLeftRight, Mail,
 } from "lucide-react";
 import ExportButton from "@/components/ui/ExportButton";
+import { SendReceiptEmailModal } from "@/components/sales/SendReceiptEmailModal";
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(Math.round(n));
 const PAYMENT_METHODS = [
   { value: "CASH",         label: "Cash" },
@@ -53,6 +54,7 @@ export default function SuperCommandesPage() {
   /* ── State liste ── */
   const [sales, setSales] = useState<Sale[]>([]);
   const [loading, setLoading] = useState(true);
+  const [receiptEmailSale, setReceiptEmailSale] = useState<Sale | null>(null);
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -434,7 +436,17 @@ export default function SuperCommandesPage() {
                                   </Badge>
                                 </td>
                                 <td className="py-3 px-4 text-right font-black text-primary">
-                                  {fmt(sale.totalAmount || sale.total || 0)} XOF
+                                  <div>{fmt(sale.finalAmount || sale.totalAmount || sale.total || 0)} XOF</div>
+                                  {sale.status === "PARTIALLY_PAID" && (
+                                    <div className="text-[10px] font-semibold mt-0.5 space-y-0.5">
+                                      <div className="text-emerald-600">
+                                        Payé : {fmt(Number(sale.paidAmount || 0))} XOF
+                                      </div>
+                                      <div className="text-amber-600">
+                                        Reste : {fmt(Math.max(0, Number(sale.finalAmount || sale.totalAmount || sale.total || 0) - Number(sale.paidAmount || 0)))} XOF
+                                      </div>
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="py-3 px-4 text-right">
                                   <div className="flex items-center justify-end gap-1">
@@ -446,6 +458,13 @@ export default function SuperCommandesPage() {
                                     >
                                       Détails
                                     </Button>
+                                    <button
+                                      onClick={() => setReceiptEmailSale(sale)}
+                                      className="p-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/30 rounded-lg text-zinc-400 hover:text-primary transition-all"
+                                      title="Envoyer le reçu par email"
+                                    >
+                                      <Mail className="h-3.5 w-3.5" />
+                                    </button>
                                     <button
                                       onClick={() => showToast("Impression en cours...", "info")}
                                       className="p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-primary transition-all"
@@ -590,12 +609,35 @@ export default function SuperCommandesPage() {
                 <span className="font-bold text-red-500">-{fmt(Number(selectedSaleDetail.discountAmount || 0))} XOF</span>
               </div>
               <div className="flex justify-between w-64 text-sm font-black border-t border-dashed border-zinc-200 dark:border-zinc-700 pt-1.5 mt-1">
-                <span className="text-foreground">Total payé :</span>
-                <span className="text-primary">{fmt(Number(selectedSaleDetail.totalAmount || selectedSaleDetail.total))} XOF</span>
+                <span className="text-foreground">Total :</span>
+                <span className="text-primary">{fmt(Number(selectedSaleDetail.finalAmount || selectedSaleDetail.totalAmount || selectedSaleDetail.total || 0))} XOF</span>
               </div>
+              {selectedSaleDetail.status === "PARTIALLY_PAID" && (
+                <>
+                  <div className="flex justify-between w-64 text-xs">
+                    <span className="text-zinc-400">Montant payé :</span>
+                    <span className="font-bold text-emerald-600">{fmt(Number(selectedSaleDetail.paidAmount || 0))} XOF</span>
+                  </div>
+                  <div className="flex justify-between w-64 text-xs">
+                    <span className="text-zinc-400">Reste à payer :</span>
+                    <span className="font-black text-amber-600">
+                      {fmt(Math.max(0, Number(selectedSaleDetail.finalAmount || selectedSaleDetail.totalAmount || selectedSaleDetail.total || 0) - Number(selectedSaleDetail.paidAmount || 0)))} XOF
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
 
-            <div className="flex justify-end mt-2">
+            <div className="flex justify-end gap-2 mt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setReceiptEmailSale(selectedSaleDetail)}
+                className="inline-flex items-center gap-1.5"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                Envoyer par email
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setSelectedSaleDetail(null)}>Fermer</Button>
             </div>
           </div>
@@ -830,6 +872,10 @@ export default function SuperCommandesPage() {
           </div>
         )}
       </Modal>
+      <SendReceiptEmailModal
+        sale={receiptEmailSale}
+        onClose={() => setReceiptEmailSale(null)}
+      />
     </AppLayout>
   );
 }

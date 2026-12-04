@@ -34,7 +34,8 @@ import {
   Info,
   Layers,
   Archive,
-  RefreshCw
+  RefreshCw,
+  Boxes,
 } from "lucide-react";
 import Image from "next/image";
 
@@ -1014,12 +1015,26 @@ export default function AdminDevisPage() {
                       <p className="text-xs uppercase tracking-widest font-black">Aucun produit</p>
                     </div>
                   ) : (
-                    newOrderItems.map(item => (
+                    newOrderItems.map(item => {
+                      const prod = products.find((p) => p.id === item.productId);
+                      const isPack = Boolean(prod?.isComposed && prod.components && prod.components.length > 0);
+                      return (
                       <div key={item.productId} className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-xl p-3 flex flex-col gap-2.5">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="font-black text-zinc-800 dark:text-zinc-100 text-xs truncate">{item.name}</p>
                             <p className="text-[10px] font-mono text-zinc-400">SKU: {item.sku || "N/A"}</p>
+                            {isPack && prod?.components && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300 text-[10px] font-semibold">
+                                <Boxes className="h-3 w-3 shrink-0" />
+                                <span>
+                                  Réception pack :{" "}
+                                  {prod.components
+                                    .map((c) => `+${item.quantityOrdered * c.quantity} sur ${c.componentName}`)
+                                    .join(", ")}
+                                </span>
+                              </div>
+                            )}
                           </div>
                           <button
                             type="button"
@@ -1079,7 +1094,8 @@ export default function AdminDevisPage() {
                           Total: {new Intl.NumberFormat("fr-FR").format(item.quantityOrdered * item.unitCost)} XOF
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
 
@@ -1097,11 +1113,25 @@ export default function AdminDevisPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100 dark:divide-zinc-855">
-                      {newOrderItems.map(item => (
+                      {newOrderItems.map(item => {
+                        const prod = products.find((p) => p.id === item.productId);
+                        const isPack = Boolean(prod?.isComposed && prod.components && prod.components.length > 0);
+                        return (
                         <tr key={item.productId} className="hover:bg-zinc-50/20 dark:hover:bg-zinc-800/10">
                           <td className="p-3">
                             <p className="font-black text-zinc-800 dark:text-zinc-150 text-[11px]">{item.name}</p>
                             <p className="text-[9px] font-mono text-zinc-400">SKU: {item.sku || "N/A"}</p>
+                            {isPack && prod?.components && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300 text-[10px] font-semibold">
+                                <Boxes className="h-3 w-3 shrink-0" />
+                                <span>
+                                  Réception pack :{" "}
+                                  {prod.components
+                                    .map((c) => `+${item.quantityOrdered * c.quantity} unités créditées automatiquement sur ${c.componentName}`)
+                                    .join(" ; ")}
+                                </span>
+                              </div>
+                            )}
                           </td>
                           <td className="p-3 text-center">
                             <input
@@ -1159,7 +1189,8 @@ export default function AdminDevisPage() {
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                       {newOrderItems.length === 0 && (
                         <tr>
                           <td colSpan={6} className="p-8 text-center text-zinc-400 opacity-40">
@@ -1399,6 +1430,8 @@ export default function AdminDevisPage() {
             <div className="border border-zinc-100 dark:border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-850">
               {receptionItems.map(item => {
                 const maxRemaining = item.quantityOrdered - item.quantityAlreadyReceived;
+                const prod = products.find((p) => p.id === item.productId);
+                const isPack = Boolean(prod?.isComposed && prod.components && prod.components.length > 0);
                 return (
                   <div key={item.productId} className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-colors gap-3">
                     <div className="flex-1 min-w-0 pr-2">
@@ -1406,6 +1439,17 @@ export default function AdminDevisPage() {
                       <p className="text-[10px] text-zinc-500 mt-0.5">
                         Commandé: <span className="font-mono font-bold text-zinc-700 dark:text-zinc-300">{item.quantityOrdered}</span> | Déjà reçu: <span className="font-mono text-emerald-600 font-bold">{item.quantityAlreadyReceived}</span>
                       </p>
+                      {isPack && prod?.components && (
+                        <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300 text-[10px] font-semibold">
+                          <Boxes className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            Réception pack :{" "}
+                            {prod.components
+                              .map((c) => `+${item.quantityReceived * c.quantity} unités seront créditées automatiquement sur ${c.componentName}`)
+                              .join(" ; ")}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3">

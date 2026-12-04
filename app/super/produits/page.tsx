@@ -18,8 +18,15 @@ import {
   Layers,
   RefreshCw,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Boxes,
 } from "lucide-react";
+import { QuickCreatePackModal } from "@/components/products/QuickCreatePackModal";
+import {
+  formatPackComposition,
+  formatPackStockTooltip,
+  isPackProduct,
+} from "@/lib/pack-helpers";
 
 /**
  * Page de visualisation des stocks pour la caissière / gérant de boutique
@@ -41,6 +48,7 @@ export default function SuperProduitsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalProducts, setTotalProducts] = useState(0);
   const [debouncedSearch, setDebouncedSearch] = useState(search);
+  const [quickPackProduct, setQuickPackProduct] = useState<Product | null>(null);
 
   // Effet de debounce pour la recherche
   useEffect(() => {
@@ -179,14 +187,30 @@ export default function SuperProduitsPage() {
     },
     {
       header: "Produit",
-      accessor: (p: Product) => (
-        <div className="flex flex-col">
-          <span className="text-sm font-black text-zinc-900 dark:text-zinc-50">{p.name}</span>
-          <span className="text-[10px] text-zinc-400 font-black uppercase tracking-tighter">
-            {p.category?.name || "Général"}
-          </span>
-        </div>
-      ),
+      accessor: (p: Product) => {
+        const pack = isPackProduct(p);
+        const compLabel = formatPackComposition(p.components);
+        return (
+          <div className="flex flex-col">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-sm font-black text-zinc-900 dark:text-zinc-50">{p.name}</span>
+              {pack && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  PACK
+                </span>
+              )}
+            </div>
+            {pack && compLabel && (
+              <span className="text-[10px] text-primary dark:text-blue-300 font-semibold">
+                {compLabel}
+              </span>
+            )}
+            <span className="text-[10px] text-zinc-400 font-black uppercase tracking-tighter">
+              {p.category?.name || "Général"}
+            </span>
+          </div>
+        );
+      },
     },
     {
       header: "Prix Vente",
@@ -198,25 +222,42 @@ export default function SuperProduitsPage() {
     },
     {
       header: "Stock Disponible",
-      accessor: (p: Product) => (
-        <div className="flex items-center gap-2">
-          <span className={`text-sm font-black ${p.stockQty <= p.minStockQty ? "text-red-600" : "text-emerald-600"}`}>
-            {p.stockQty}
-          </span>
-          {p.stockQty <= p.minStockQty && (
-            <Badge variant="danger" className="animate-pulse">
-              Critique
-            </Badge>
-          )}
-        </div>
-      ),
+      accessor: (p: Product) => {
+        const pack = isPackProduct(p);
+        const tooltip = pack ? formatPackStockTooltip(p.components) : undefined;
+        return (
+          <div className="flex items-center gap-2" title={tooltip}>
+            <span className={`text-sm font-black ${p.stockQty <= p.minStockQty ? "text-red-600" : "text-emerald-600"}`}>
+              {pack ? `${p.stockQty} pack${p.stockQty > 1 ? "s" : ""} dispo` : p.stockQty}
+            </span>
+            {p.stockQty <= p.minStockQty && (
+              <Badge variant="danger" className="animate-pulse">
+                Critique
+              </Badge>
+            )}
+          </div>
+        );
+      },
     },
     {
       header: "Statut",
       accessor: (p: Product) => (
-        <Badge variant={p.isActive ? "success" : "outline"}>
-          {p.isActive ? "En vente" : "Retiré"}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant={p.isActive ? "success" : "outline"}>
+            {p.isActive ? "En vente" : "Retiré"}
+          </Badge>
+          {!isPackProduct(p) && (
+            <button
+              type="button"
+              onClick={() => setQuickPackProduct(p)}
+              title="Créer un pack à partir de ce produit"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300 text-[10px] font-bold hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors"
+            >
+              <Boxes className="h-3 w-3" />
+              Pack
+            </button>
+          )}
+        </div>
       )
     }
   ];
@@ -369,6 +410,12 @@ export default function SuperProduitsPage() {
           )}
         </Card>
       </div>
+      <QuickCreatePackModal
+        unitProduct={quickPackProduct}
+        shopId={user?.shopId || ""}
+        onClose={() => setQuickPackProduct(null)}
+        onCreated={loadProducts}
+      />
     </AppLayout>
   );
 }

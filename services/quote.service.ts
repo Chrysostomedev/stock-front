@@ -498,6 +498,20 @@ const QuoteService = {
   async delete(id: string): Promise<void> {
     await axiosInstance.delete(`/quotes/${id}`);
   },
+
+  /**
+   * H. Envoyer un devis par email (avec PDF A4 en pièce jointe) — POST /api/v1/quotes/:id/send-email
+   */
+  async sendEmail(
+    id: string,
+    payload?: { email?: string; message?: string }
+  ): Promise<{ message: string; sentTo: string }> {
+    const body: { email?: string; message?: string } = {};
+    if (payload?.email?.trim()) body.email = payload.email.trim();
+    if (payload?.message?.trim()) body.message = payload.message.trim().slice(0, 1000);
+    const response = await axiosInstance.post(`/quotes/${id}/send-email`, body);
+    return response.data;
+  },
 };
 
 export default QuoteService;

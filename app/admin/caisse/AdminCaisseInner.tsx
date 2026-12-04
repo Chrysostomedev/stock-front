@@ -20,12 +20,18 @@ import {
   List, ShoppingBag, Package,
   ChevronUp, Scissors, RefreshCw, Trash2,
   Clock, Pause, Printer, ChevronLeft, ChevronRight,
-  ArrowLeft, Camera,
+  ArrowLeft, Camera, CreditCard, Mail, AlertTriangle, Send,
 } from "lucide-react";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { POS_STYLES } from "@/types/post-caise-super";
 import { BarcodeScannerModal } from "@/components/ui/BarcodeScannerModal";
 import UnknownBarcodeModal from "@/components/pos/UnknownBarcodeModal";
+import {
+  formatPackComposition,
+  formatPackStockTooltip,
+  applyLocalStockDecrementAfterSale,
+  isPackProduct,
+} from "@/lib/pack-helpers";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("fr-FR").format(Math.round(n));
@@ -78,11 +84,14 @@ export default function AdminCaisseInner() {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
 
-  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "MOBILE_MONEY">("CASH");
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "MOBILE_MONEY" | "CREDIT">("CASH");
   const [mobileProvider, setMobileProvider] = useState<"ORANGE" | "MTN" | "WAVE">("WAVE");
   const [amountReceived, setAmountReceived] = useState<string>("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastSaleId, setLastSaleId] = useState<string>("");
+  const [receiptEmail, setReceiptEmail] = useState<string>("");
+  const [sendingReceiptEmail, setSendingReceiptEmail] = useState<boolean>(false);
+  const [receiptEmailSent, setReceiptEmailSent] = useState<boolean>(false);
 
   const [dailyTotal, setDailyTotal] = useState(0);
   const [dailyCount, setDailyCount] = useState(0);
@@ -317,6 +326,16 @@ export default function AdminCaisseInner() {
   const total = subtotal - discAmt;
   const received = parseFloat(amountReceived) || 0;
   const change = Math.max(0, received - total);
+  const isPartialCash = paymentMethod === "CASH" && amountReceived.trim() !== "" && received > 0 && received < total;
+  const creditRemainder = paymentMethod === "CREDIT" ? total : isPartialCash ? total - received : 0;
+  const isCreditOperation = creditRemainder > 0;
+  const customerCurrentDebt = Number(selectedCustomer?.totalDebt || 0);
+  const customerCreditLimit = Number(selectedCustomer?.creditLimit || 0);
+  const exceedsCreditLimit =
+    !!selectedCustomer &&
+    isCreditOperation &&
+    customerCreditLimit > 0 &&
+    customerCurrentDebt + creditRemainder > customerCreditLimit;
   const inCart = (id: string) => cart.find((i) => i.product.id === id);
   const totalItems = cart.reduce((s, i) => s + i.quantity, 0);
 
@@ -348,34 +367,78 @@ export default function AdminCaisseInner() {
     if (cart.length === 0) return showToast("Panier vide", "error");
     if (!shopId) return showToast("Boutique non identifiée", "error");
     if (!user?.id) return showToast("Utilisateur non identifié", "error");
+    if (isCreditOperation && !selectedCustomer) {
+      return showToast(
+        "Veuillez sélectionner un client pour une vente à crédit ou un paiement partiel.",
+        "error"
+      );
+    }
     setIsProcessing(true);
     try {
+      const paymentsPayload =
+        paymentMethod === "CREDIT"
+          ? [{ method: "CREDIT" as const, amount: total }]
+          : isPartialCash
+          ? [
+              { method: "CASH" as const, amount: received },
+              { method: "CREDIT" as const, amount: total - received },
+            ]
+          : [
+              {
+                method: paymentMethod,
+                amount: total,
+                reference:
+                  paymentMethod === "MOBILE_MONEY"
+                    ? `${mobileProvider}_${Date.now()}`
+                    : undefined,
+              },
+            ];
+
       const res = await SaleService.create({
         shopId, userId: user.id,
         customerId: selectedCustomer?.id || undefined,
         cashSessionId: cashSession?.id || undefined,
         items: cart.map((i) => ({ productId: i.product.id, quantity: i.quantity, unitPrice: i.product.sellingPrice, discount: 0 })),
-        payments: [{ method: paymentMethod, amount: total, reference: paymentMethod === "MOBILE_MONEY" ? `${mobileProvider}_${Date.now()}` : undefined }],
+        payments: paymentsPayload,
         discountAmount: discAmt,
-        notes: `Vente par admin ${user.name}`,
+        notes: isPartialCash
+          ? `Vente par admin ${user.name} (Paiement partiel : ${fmt(received)} XOF payé, ${fmt(total - received)} XOF à crédit)`
+          : paymentMethod === "CREDIT"
+          ? `Vente à crédit par admin ${user.name}`
+          : `Vente par admin ${user.name}`,
       } as any);
       setLastSaleId(res.id);
       setSaleCartSnapshot([...cart]);
       setSaleTotalSnapshot(total);
       setSaleSubtotalSnapshot(subtotal);
       setSaleDiscountSnapshot(discAmt);
-      setSaleReceivedSnapshot(received || total);
-      setSaleChangeSnapshot(change);
+      setSaleReceivedSnapshot(paymentMethod === "CREDIT" ? 0 : received || total);
+      setSaleChangeSnapshot(paymentMethod === "CREDIT" ? 0 : change);
       setSaleCustomerSnapshot(selectedCustomer?.name);
-      setSalePayMethodSnapshot(paymentMethod);
+      setSalePayMethodSnapshot(isPartialCash ? "MIXED" : paymentMethod);
       setSaleMobileProvSnapshot(paymentMethod === "MOBILE_MONEY" ? mobileProvider : undefined);
+      setReceiptEmail(selectedCustomer?.email || "");
+      setReceiptEmailSent(false);
       setDailyTotal((prev) => prev + total);
       setDailyCount((prev) => prev + 1);
-      showToast("Vente validée !", "success");
+      setProducts((prev) =>
+        applyLocalStockDecrementAfterSale(
+          prev,
+          cart.map((i) => ({ productId: i.product.id, quantity: i.quantity }))
+        )
+      );
+      showToast(
+        isCreditOperation ? "Vente à crédit enregistrée !" : "Vente validée !",
+        "success"
+      );
       setShowPrintConfirm(true);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
-      showToast("Erreur lors de la vente. Vérifiez les stocks.", "error");
+      const errMsg = e?.response?.data?.message;
+      showToast(
+        Array.isArray(errMsg) ? errMsg.join(", ") : errMsg || "Erreur lors de la vente. Vérifiez les stocks.",
+        "error"
+      );
     } finally { setIsProcessing(false); }
   };
 
@@ -386,7 +449,31 @@ export default function AdminCaisseInner() {
     setSelectedCustomer(null);
     setDiscountAmount(0);
     setMobileCartOpen(false);
+    setReceiptEmail("");
+    setReceiptEmailSent(false);
     loadProducts();
+  };
+
+  const handleSendSaleReceiptEmail = async () => {
+    const trimmed = receiptEmail.trim();
+    if (!lastSaleId || !trimmed) {
+      showToast("Veuillez saisir une adresse email valide.", "error");
+      return;
+    }
+    setSendingReceiptEmail(true);
+    try {
+      const res = await SaleService.sendReceipt(lastSaleId, { email: trimmed });
+      setReceiptEmailSent(true);
+      showToast(res?.message || `Reçu envoyé à ${trimmed}`, "success");
+    } catch (e: any) {
+      const errMsg = e?.response?.data?.message;
+      showToast(
+        Array.isArray(errMsg) ? errMsg.join(", ") : errMsg || "Erreur lors de l'envoi du reçu par email.",
+        "error"
+      );
+    } finally {
+      setSendingReceiptEmail(false);
+    }
   };
 
   const handlePutOnHold = () => {
@@ -587,13 +674,20 @@ export default function AdminCaisseInner() {
                     <div className="pos-product-grid">
                       {products.map((p) => {
                         const ci = inCart(p.id); const noStock = p.stockQty <= 0;
+                        const pack = isPackProduct(p);
+                        const compLabel = pack ? formatPackComposition(p.components) : "";
+                        const stockTitle = pack ? formatPackStockTooltip(p.components) : undefined;
                         return (
-                          <div key={p.id} className={`pos-prod-card ${noStock ? "no-stock" : ""}`} onClick={() => !noStock && addToCart(p)}>
+                          <div key={p.id} className={`pos-prod-card ${noStock ? "no-stock" : ""}`} onClick={() => !noStock && addToCart(p)} title={stockTitle}>
                             {ci && <div className="pos-in-cart-badge">{ci.quantity}</div>}
-                            <div className="pos-prod-cat">{p.category?.name || "—"}</div>
+                            <div className="pos-prod-cat" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                              <span>{p.category?.name || "—"}</span>
+                              {pack && <span style={{ fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 4, background: "#EFF6FF", color: "#003b95", border: "1px solid #BFDBFE" }}>PACK</span>}
+                            </div>
                             <div className="pos-prod-name">{p.name}</div>
+                            {compLabel && <div style={{ fontSize: 10, color: "#003b95", fontWeight: 600, marginTop: -2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{compLabel}</div>}
                             <div className="pos-prod-price">{fmt(p.sellingPrice)} <small>XOF</small></div>
-                            <div className={`pos-prod-stock ${p.stockQty <= (p.minStockQty || 5) && p.stockQty > 0 ? "low" : ""}`}>{noStock ? "Rupture de stock" : p.stockQty <= (p.minStockQty || 5) ? `⚠ ${p.stockQty} restants` : `${p.stockQty} en stock`}</div>
+                            <div className={`pos-prod-stock ${p.stockQty <= (p.minStockQty || 5) && p.stockQty > 0 ? "low" : ""}`}>{noStock ? "Rupture de stock" : pack ? `${p.stockQty} pack${p.stockQty > 1 ? "s" : ""} dispo` : p.stockQty <= (p.minStockQty || 5) ? `⚠ ${p.stockQty} restants` : `${p.stockQty} en stock`}</div>
                           </div>
                         );
                       })}
@@ -602,12 +696,21 @@ export default function AdminCaisseInner() {
                     <div className="pos-product-list">
                       {products.map((p) => {
                         const ci = inCart(p.id); const noStock = p.stockQty <= 0;
+                        const pack = isPackProduct(p);
+                        const compLabel = pack ? formatPackComposition(p.components) : "";
+                        const stockTitle = pack ? formatPackStockTooltip(p.components) : undefined;
                         return (
-                          <div key={p.id} className={`pos-prod-row ${noStock ? "no-stock" : ""}`} onClick={() => !noStock && addToCart(p)}>
-                            <div className="pos-prod-row-info"><div className="pos-prod-row-name">{p.name}</div><div className="pos-prod-row-sub">{p.category?.name || "—"} · {p.sku || p.barcode || ""}</div></div>
+                          <div key={p.id} className={`pos-prod-row ${noStock ? "no-stock" : ""}`} onClick={() => !noStock && addToCart(p)} title={stockTitle}>
+                            <div className="pos-prod-row-info">
+                              <div className="pos-prod-row-name" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                <span>{p.name}</span>
+                                {pack && <span style={{ fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 4, background: "#EFF6FF", color: "#003b95", border: "1px solid #BFDBFE" }}>PACK</span>}
+                              </div>
+                              <div className="pos-prod-row-sub">{compLabel ? `${compLabel} · ` : ""}{p.category?.name || "—"} · {p.sku || p.barcode || ""}</div>
+                            </div>
                             {ci && <span className="pos-prod-row-qty-badge">{ci.quantity}×</span>}
                             <div className="pos-prod-row-price">{fmt(p.sellingPrice)} <small style={{ fontSize: 10, fontWeight: 400, color: "var(--pos-text3)" }}>XOF</small></div>
-                            <div className={`pos-prod-row-stock ${p.stockQty <= (p.minStockQty || 5) && p.stockQty > 0 ? "low" : ""}`}>{noStock ? "Rupture" : p.stockQty <= (p.minStockQty || 5) ? `⚠ ${p.stockQty}` : p.stockQty}</div>
+                            <div className={`pos-prod-row-stock ${p.stockQty <= (p.minStockQty || 5) && p.stockQty > 0 ? "low" : ""}`}>{noStock ? "Rupture" : pack ? `${p.stockQty}p` : p.stockQty <= (p.minStockQty || 5) ? `⚠ ${p.stockQty}` : p.stockQty}</div>
                             <button className="pos-row-add-btn" onClick={(e) => { e.stopPropagation(); if (!noStock) addToCart(p); }}><Plus size={14} /></button>
                           </div>
                         );
@@ -696,18 +799,36 @@ export default function AdminCaisseInner() {
 
             <div className="pos-payment">
               <div className="pos-pay-label">Mode de paiement</div>
-              <div className="pos-pay-methods">
-                <button className={`pos-pay-btn ${paymentMethod === "CASH" ? "active" : ""}`} onClick={() => setPaymentMethod("CASH")}><Banknote size={16} />Espèces</button>
-                <button className={`pos-pay-btn ${paymentMethod === "MOBILE_MONEY" ? "active" : ""}`} onClick={() => setPaymentMethod("MOBILE_MONEY")}><Smartphone size={16} />Mobile</button>
+              <div className="pos-pay-methods" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+                <button className={`pos-pay-btn ${paymentMethod === "CASH" ? "active" : ""}`} onClick={() => setPaymentMethod("CASH")}><Banknote size={15} />Espèces</button>
+                <button className={`pos-pay-btn ${paymentMethod === "MOBILE_MONEY" ? "active" : ""}`} onClick={() => setPaymentMethod("MOBILE_MONEY")}><Smartphone size={15} />Mobile</button>
+                <button className={`pos-pay-btn ${paymentMethod === "CREDIT" ? "active" : ""}`} onClick={() => setPaymentMethod("CREDIT")}><CreditCard size={15} />Crédit</button>
               </div>
               {paymentMethod === "CASH" ? (
                 <div className="pos-cash-wrap">
-                  <input className="pos-cash-input" type="number" placeholder="Montant reçu…" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} />
-                  {received > 0 && cart.length > 0 && (<div className="pos-change-row"><span className="pos-change-label">Monnaie à rendre</span><span className="pos-change-val">{fmt(change)} XOF</span></div>)}
+                  <input className="pos-cash-input" type="number" placeholder="Montant reçu (partiel ou total)…" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} />
+                  {received > 0 && cart.length > 0 && !isPartialCash && (<div className="pos-change-row"><span className="pos-change-label">Monnaie à rendre</span><span className="pos-change-val">{fmt(change)} XOF</span></div>)}
+                  {isPartialCash && cart.length > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", borderRadius: 8, background: "rgba(245,158,11,0.14)", border: "1px solid rgba(245,158,11,0.35)", fontSize: 11, color: "#F59E0B", fontWeight: 700, marginTop: 6 }}>
+                      <span>Reste à crédit</span><span>{fmt(total - received)} XOF</span>
+                    </div>
+                  )}
                 </div>
-              ) : (
+              ) : paymentMethod === "MOBILE_MONEY" ? (
                 <div className="pos-mobile-ops">
                   {(["WAVE", "ORANGE", "MTN"] as const).map((op) => (<button key={op} className={`pos-mobile-op ${mobileProvider === op ? "active" : ""}`} onClick={() => setMobileProvider(op)}>{op}</button>))}
+                </div>
+              ) : (
+                <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(37,99,235,0.12)", border: "1px solid rgba(59,130,246,0.3)", fontSize: 11, color: "#93C5FD", fontWeight: 600 }}>
+                  {selectedCustomer
+                    ? `Crédit client : ${selectedCustomer.name} (Dette : ${fmt(customerCurrentDebt)} XOF)`
+                    : "Sélectionnez un client ci-dessus pour enregistrer la vente à crédit."}
+                </div>
+              )}
+              {exceedsCreditLimit && (
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 6, padding: "8px 10px", borderRadius: 8, background: "rgba(245,158,11,0.16)", border: "1px solid rgba(245,158,11,0.45)", fontSize: 11, color: "#FBBF24", fontWeight: 600 }}>
+                  <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>Plafond crédit dépassé ({fmt(customerCurrentDebt + creditRemainder)} / {fmt(customerCreditLimit)} XOF) — vous pouvez tout de même valider.</span>
                 </div>
               )}
               <button className="pos-checkout-btn" onClick={handleCheckout} disabled={cart.length === 0 || isProcessing}>
@@ -832,21 +953,38 @@ export default function AdminCaisseInner() {
                 ))}
               </div>
               <div className="pdt-payment">
-                <div className="pdt-pay-methods">
+                <div className="pdt-pay-methods" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
                   <button className={`pdt-pay-btn${paymentMethod === "CASH" ? " active" : ""}`} onClick={() => setPaymentMethod("CASH")}><Banknote size={13} />Espèces</button>
                   <button className={`pdt-pay-btn${paymentMethod === "MOBILE_MONEY" ? " active" : ""}`} onClick={() => setPaymentMethod("MOBILE_MONEY")}><Smartphone size={13} />Mobile</button>
+                  <button className={`pdt-pay-btn${paymentMethod === "CREDIT" ? " active" : ""}`} onClick={() => setPaymentMethod("CREDIT")}><CreditCard size={13} />Crédit</button>
                 </div>
                 {paymentMethod === "CASH" && (
-                  <input className="pdt-cash-input" type="number" placeholder="Montant reçu…" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} />
+                  <input className="pdt-cash-input" type="number" placeholder="Montant reçu (partiel ou total)…" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} />
                 )}
-                {paymentMethod === "CASH" && received > 0 && cart.length > 0 && (
+                {paymentMethod === "CASH" && received > 0 && cart.length > 0 && !isPartialCash && (
                   <div className="pdt-change-row"><span>Monnaie à rendre</span><strong>{fmt(change)} XOF</strong></div>
+                )}
+                {isPartialCash && cart.length > 0 && (
+                  <div className="pdt-change-row" style={{ color: "#D97706" }}><span>Reste à crédit</span><strong>{fmt(total - received)} XOF</strong></div>
                 )}
                 {paymentMethod === "MOBILE_MONEY" && (
                   <div className="pdt-mobile-ops">
                     {(["WAVE","ORANGE","MTN"] as const).map((op) => (
                       <button key={op} className={`pdt-mob-op${mobileProvider === op ? " active" : ""}`} onClick={() => setMobileProvider(op)}>{op}</button>
                     ))}
+                  </div>
+                )}
+                {paymentMethod === "CREDIT" && (
+                  <div style={{ fontSize: 10, fontWeight: 700, color: selectedCustomer ? "#2563EB" : "#D97706", padding: "4px 6px", borderRadius: 6, background: selectedCustomer ? "#EFF6FF" : "#FEF3C7" }}>
+                    {selectedCustomer
+                      ? `Crédit : ${selectedCustomer.name} (Dette : ${fmt(customerCurrentDebt)} XOF)`
+                      : "⚠ Sélectionnez un client en haut"}
+                  </div>
+                )}
+                {exceedsCreditLimit && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, color: "#B45309", padding: "4px 6px", borderRadius: 6, background: "#FEF3C7", border: "1px solid #F59E0B" }}>
+                    <AlertTriangle size={12} style={{ flexShrink: 0 }} />
+                    <span>Plafond dépassé ({fmt(customerCurrentDebt + creditRemainder)} / {fmt(customerCreditLimit)})</span>
                   </div>
                 )}
               </div>
@@ -905,14 +1043,22 @@ export default function AdminCaisseInner() {
               products.map((p) => {
                 const ci = inCart(p.id);
                 const noStock = p.stockQty < 1;
+                const pack = isPackProduct(p);
+                const compLabel = pack ? formatPackComposition(p.components) : "";
+                const stockTitle = pack ? formatPackStockTooltip(p.components) : "";
                 return (
                   <button
                     key={p.id}
                     className={`pdt-prod-btn${noStock ? " no-stock" : ""}${ci ? " in-cart" : ""}`}
                     onClick={() => !noStock && addToCart(p)}
-                    title={`${p.name} — ${fmt(p.sellingPrice)} XOF`}
+                    title={`${p.name} — ${fmt(p.sellingPrice)} XOF${compLabel ? ` (${compLabel})` : ""}${stockTitle ? ` | ${stockTitle}` : ""}`}
                   >
                     {ci && <span className="pdt-prod-badge">{ci.quantity}</span>}
+                    {pack && (
+                      <span style={{ fontSize: 8, fontWeight: 800, padding: "1px 4px", borderRadius: 4, background: "#EFF6FF", color: "#003b95", alignSelf: "flex-start" }}>
+                        PACK · {p.stockQty}
+                      </span>
+                    )}
                     <span className="pdt-prod-name">{p.name}</span>
                     <span className="pdt-prod-price">{fmt(p.sellingPrice)}</span>
                   </button>
@@ -967,18 +1113,42 @@ export default function AdminCaisseInner() {
 
       {showPrintConfirm && (
         <div style={{ position: "fixed", inset: 0, zIndex: 500, background: "rgba(0,0,0,.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div style={{ background: "#fff", borderRadius: 20, padding: 28, maxWidth: 340, width: "100%", boxShadow: "0 20px 60px rgba(0,0,0,.25)", display: "flex", flexDirection: "column", gap: 20, fontFamily: "inherit" }}>
+          <div style={{ background: "#fff", borderRadius: 20, padding: 26, maxWidth: 380, width: "100%", boxShadow: "0 20px 60px rgba(0,0,0,.25)", display: "flex", flexDirection: "column", gap: 18, fontFamily: "inherit" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ width: 52, height: 52, borderRadius: 14, background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Printer size={24} style={{ color: "#2563EB" }} /></div>
+              <div style={{ width: 50, height: 50, borderRadius: 14, background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Printer size={22} style={{ color: "#2563EB" }} /></div>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: "#0F1E3D" }}>Imprimer le ticket ?</div>
-                <div style={{ fontSize: 12, color: "#8A9BBD", marginTop: 3 }}>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "#0F1E3D" }}>Vente enregistrée !</div>
+                <div style={{ fontSize: 12, color: "#64748B", marginTop: 3 }}>
                   {saleCartSnapshot.length} article{saleCartSnapshot.length > 1 ? "s" : ""} · Total : <strong>{fmt(saleTotalSnapshot)} FCFA</strong>
                 </div>
               </div>
             </div>
+            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: "#334155" }}>
+                <Mail size={13} style={{ color: "#003b95" }} />
+                <span>Envoyer le reçu par email (optionnel)</span>
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  type="email"
+                  value={receiptEmail}
+                  onChange={(e) => { setReceiptEmail(e.target.value); setReceiptEmailSent(false); }}
+                  placeholder="client@exemple.com"
+                  style={{ flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12, color: "#0F172A", background: "#fff", outline: "none" }}
+                />
+                <button
+                  type="button"
+                  onClick={handleSendSaleReceiptEmail}
+                  disabled={sendingReceiptEmail || !receiptEmail.trim()}
+                  style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: receiptEmailSent ? "#16A34A" : "#003b95", color: "#fff", fontSize: 11, fontWeight: 700, cursor: sendingReceiptEmail || !receiptEmail.trim() ? "not-allowed" : "pointer", opacity: sendingReceiptEmail || !receiptEmail.trim() ? 0.5 : 1, display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}
+                >
+                  <Send size={12} />
+                  {sendingReceiptEmail ? "…" : receiptEmailSent ? "Envoyé" : "Envoyer"}
+                </button>
+              </div>
+            </div>
             <div style={{ display: "flex", gap: 10 }}>
-              <button onClick={resetAfterSale} style={{ flex: 1, padding: "12px 0", border: "1.5px solid #D0DBF0", borderRadius: 12, fontSize: 12, fontWeight: 700, color: "#4A5A7A", background: "#fff", cursor: "pointer", textTransform: "uppercase", letterSpacing: ".06em", fontFamily: "inherit" }}>Non merci</button>
+              <button onClick={resetAfterSale} style={{ flex: 1, padding: "12px 0", border: "1.5px solid #D0DBF0", borderRadius: 12, fontSize: 12, fontWeight: 700, color: "#4A5A7A", background: "#fff", cursor: "pointer", textTransform: "uppercase", letterSpacing: ".06em", fontFamily: "inherit" }}>Fermer</button>
               <button
                 onClick={() => {
                   printReceipt({
@@ -999,7 +1169,7 @@ export default function AdminCaisseInner() {
                 }}
                 style={{ flex: 1, padding: "12px 0", background: "#2563EB", border: "none", borderRadius: 12, fontSize: 12, fontWeight: 700, color: "#fff", cursor: "pointer", textTransform: "uppercase", letterSpacing: ".06em", fontFamily: "inherit" }}
               >
-                Oui, imprimer
+                Imprimer ticket
               </button>
             </div>
           </div>

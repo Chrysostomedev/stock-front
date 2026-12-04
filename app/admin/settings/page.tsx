@@ -7,6 +7,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { Bell, Moon, Sun, Lock, ShieldCheck, ArrowRight, Activity } from "lucide-react";
 import UserShopAccessManager from "./components/UserShopAccessManager";
 import AuditLogsViewer from "./components/AuditLogsViewer";
+import ReportSubscriptionsPanel from "@/components/reports/ReportSubscriptionsPanel";
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const { showToast } = useToast();
@@ -113,6 +114,11 @@ export default function SettingsPage() {
             </div>
           </div>
         </Card>
+        {/* Rapports & Emails Automatiques */}
+        <Card className="p-6 bg-card border border-border rounded-2xl transition-colors duration-300">
+          <ReportSubscriptionsPanel />
+        </Card>
+
         {/* Politics and Conditions */}
         <Card className="p-6 bg-card border border-border rounded-2xl flex flex-col gap-4 transition-colors duration-300">
           <div className="flex items-center gap-3">

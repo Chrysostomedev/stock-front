@@ -46,9 +46,7 @@ import {
   Wallet,
   ChevronLeft,
   ChevronRight,
-  Eye,
   Send,
-  Sparkles,
 } from "lucide-react";
 
 const fmt = (n: number) =>
@@ -184,6 +182,12 @@ export default function QuotesPage() {
   // État Suppression
   const [deleteTarget, setDeleteTarget] = useState<Quote | null>(null);
 
+  // État Modale Envoi Devis par Email (PDF A4 joint)
+  const [emailTarget, setEmailTarget] = useState<Quote | null>(null);
+  const [emailRecipient, setEmailRecipient] = useState("");
+  const [emailCustomMessage, setEmailCustomMessage] = useState("");
+  const [sendingEmail, setSendingEmail] = useState(false);
+
   // Debounce recherche liste devis
   useEffect(() => {
     const t = setTimeout(() => {
@@ -218,7 +222,7 @@ export default function QuotesPage() {
     } catch (err: any) {
       showToast(
         err?.response?.data?.message ||
-          "Impossible de charger la liste des devis.",
+        "Impossible de charger la liste des devis.",
         "error"
       );
     } finally {
@@ -245,8 +249,8 @@ export default function QuotesPage() {
         const rawList: Product[] = Array.isArray(prodRes?.data)
           ? prodRes.data
           : Array.isArray(prodRes)
-          ? prodRes
-          : [];
+            ? prodRes
+            : [];
         // Filtrage strict par activeShopId pour garantir qu'aucun produit en cache d'une autre boutique n'apparaisse
         const shopFiltered = rawList.filter(
           (p) =>
@@ -289,11 +293,11 @@ export default function QuotesPage() {
         const list = Array.isArray(res?.data)
           ? res.data
           : Array.isArray(res)
-          ? res
-          : [];
+            ? res
+            : [];
         setCustomers(list);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [isFormOpen]);
 
   // Ouvrir modale Nouveau Devis
@@ -336,11 +340,11 @@ export default function QuotesPage() {
     setSelectedCustomerId(fullQuote.customerId || "");
     setCustomerName(
       fullQuote.customerName ||
-        fullQuote.customer?.name ||
-        [fullQuote.customer?.firstName, fullQuote.customer?.lastName]
-          .filter(Boolean)
-          .join(" ") ||
-        ""
+      fullQuote.customer?.name ||
+      [fullQuote.customer?.firstName, fullQuote.customer?.lastName]
+        .filter(Boolean)
+        .join(" ") ||
+      ""
     );
     setCustomerPhone(fullQuote.customerPhone || fullQuote.customer?.phone || "");
     setCustomerEmail(fullQuote.customerEmail || fullQuote.customer?.email || "");
@@ -375,15 +379,15 @@ export default function QuotesPage() {
           sellingPrice:
             Number(
               it.product?.sellingPrice ??
-                matchedProd?.sellingPrice ??
-                it.unitPrice
+              matchedProd?.sellingPrice ??
+              it.unitPrice
             ) || 0,
           wholeSalePrice:
             it.product?.wholeSalePrice !== undefined
               ? Number(it.product.wholeSalePrice)
               : matchedProd?.wholeSalePrice !== undefined
-              ? Number(matchedProd.wholeSalePrice)
-              : undefined,
+                ? Number(matchedProd.wholeSalePrice)
+                : undefined,
           quantity: Number(it.quantity) || 1,
           unitPrice: Number(it.unitPrice) || 0,
           discount: Number(it.discount) || 0,
@@ -482,7 +486,7 @@ export default function QuotesPage() {
       const lineTotal = Math.max(
         0,
         (Number(l.unitPrice) || 0) * (Number(l.quantity) || 0) -
-          (Number(l.discount) || 0)
+        (Number(l.discount) || 0)
       );
       return acc + lineTotal;
     }, 0);
@@ -549,7 +553,7 @@ export default function QuotesPage() {
     } catch (err: any) {
       showToast(
         err?.response?.data?.message ||
-          "Erreur lors de l'enregistrement du devis.",
+        "Erreur lors de l'enregistrement du devis.",
         "error"
       );
     } finally {
@@ -642,8 +646,8 @@ export default function QuotesPage() {
       .join("\n");
     const validityText = quote.validUntil
       ? `\n📅 Valable jusqu'au : ${new Date(quote.validUntil).toLocaleDateString(
-          "fr-FR"
-        )}`
+        "fr-FR"
+      )}`
       : "";
 
     const message =
@@ -731,10 +735,10 @@ export default function QuotesPage() {
         prev.map((q) =>
           q.id === convertTarget.id
             ? {
-                ...q,
-                status: "CONVERTED",
-                convertedSaleId: res?.sale?.id || q.convertedSaleId,
-              }
+              ...q,
+              status: "CONVERTED",
+              convertedSaleId: res?.sale?.id || q.convertedSaleId,
+            }
             : q
         )
       );
@@ -742,7 +746,7 @@ export default function QuotesPage() {
     } catch (err: any) {
       showToast(
         err?.response?.data?.message ||
-          "Erreur lors de la conversion du devis en vente.",
+        "Erreur lors de la conversion du devis en vente.",
         "error"
       );
     } finally {
@@ -763,6 +767,48 @@ export default function QuotesPage() {
         err?.response?.data?.message || "Impossible de supprimer ce devis.",
         "error"
       );
+    }
+  };
+
+  // Ouvrir modale Envoi par Email
+  const handleOpenEmailModal = (quote: Quote) => {
+    setEmailTarget(quote);
+    setEmailRecipient(quote.customerEmail || quote.customer?.email || "");
+    setEmailCustomMessage("");
+  };
+
+  // Envoyer le devis par email (PDF A4 joint)
+  const handleConfirmSendQuoteEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailTarget) return;
+    const cleanEmail = emailRecipient.trim();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      showToast("Veuillez renseigner une adresse email valide.", "error");
+      return;
+    }
+
+    setSendingEmail(true);
+    try {
+      const res = await QuoteService.sendEmail(emailTarget.id, {
+        email: cleanEmail,
+        message: emailCustomMessage.trim() || undefined,
+      });
+      showToast(
+        res?.message || `Devis envoyé à ${res?.sentTo || cleanEmail}`,
+        "success"
+      );
+      setEmailTarget(null);
+      await loadQuotes();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message;
+      showToast(
+        Array.isArray(msg)
+          ? msg.join(", ")
+          : msg || "Impossible d'envoyer le devis par email.",
+        "error"
+      );
+    } finally {
+      setSendingEmail(false);
     }
   };
 
@@ -1056,8 +1102,8 @@ export default function QuotesPage() {
                           {itemsCount} article{itemsCount > 1 ? "s" : ""}
                           {q.validUntil
                             ? ` • Valable: ${new Date(
-                                q.validUntil
-                              ).toLocaleDateString("fr-FR")}`
+                              q.validUntil
+                            ).toLocaleDateString("fr-FR")}`
                             : ""}
                         </div>
                         {isExpiredDate && (
@@ -1133,6 +1179,14 @@ export default function QuotesPage() {
                           <MessageCircle className="h-3.5 w-3.5" />
                           <span>WhatsApp</span>
                         </button>
+                        <button
+                          onClick={() => handleOpenEmailModal(q)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[11px] font-black cursor-pointer"
+                          title="Envoyer par email (PDF joint)"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          <span>Email</span>
+                        </button>
                         {!isConverted && (
                           <button
                             onClick={() => handleOpenEdit(q)}
@@ -1169,240 +1223,249 @@ export default function QuotesPage() {
 
             {/* ── VUE TABLEAU DESKTOP (hidden md:block) ── */}
             <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                  <th className="py-3.5 px-4">N° Devis</th>
-                  <th className="py-3.5 px-4">Date</th>
-                  <th className="py-3.5 px-4">Client</th>
-                  <th className="py-3.5 px-4 text-center">Articles</th>
-                  <th className="py-3.5 px-4 text-right">Montant TTC</th>
-                  <th className="py-3.5 px-4">Validité</th>
-                  <th className="py-3.5 px-4">Statut</th>
-                  <th className="py-3.5 px-4 text-right">Actions rapides</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70 text-xs">
-                {quotes.map((q) => {
-                  const statusInfo = STATUS_META[q.status] || STATUS_META.DRAFT;
-                  const isConverted = q.status === "CONVERTED";
-                  const isExpiredDate =
-                    q.validUntil &&
-                    new Date(q.validUntil) < new Date() &&
-                    !isConverted &&
-                    q.status !== "REJECTED";
-                  const clientName =
-                    q.customerName ||
-                    q.customer?.name ||
-                    [q.customer?.firstName, q.customer?.lastName]
-                      .filter(Boolean)
-                      .join(" ") ||
-                    "Client libre";
-                  const clientPhone = q.customerPhone || q.customer?.phone || "";
-                  const itemsCount = Array.isArray(q.items) ? q.items.length : 0;
-                  const totalQty = Array.isArray(q.items)
-                    ? q.items.reduce((acc, i) => acc + (Number(i.quantity) || 0), 0)
-                    : 0;
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                    <th className="py-3.5 px-4">N° Devis</th>
+                    <th className="py-3.5 px-4">Date</th>
+                    <th className="py-3.5 px-4">Client</th>
+                    <th className="py-3.5 px-4 text-center">Articles</th>
+                    <th className="py-3.5 px-4 text-right">Montant TTC</th>
+                    <th className="py-3.5 px-4">Validité</th>
+                    <th className="py-3.5 px-4">Statut</th>
+                    <th className="py-3.5 px-4 text-right">Actions rapides</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70 text-xs">
+                  {quotes.map((q) => {
+                    const statusInfo = STATUS_META[q.status] || STATUS_META.DRAFT;
+                    const isConverted = q.status === "CONVERTED";
+                    const isExpiredDate =
+                      q.validUntil &&
+                      new Date(q.validUntil) < new Date() &&
+                      !isConverted &&
+                      q.status !== "REJECTED";
+                    const clientName =
+                      q.customerName ||
+                      q.customer?.name ||
+                      [q.customer?.firstName, q.customer?.lastName]
+                        .filter(Boolean)
+                        .join(" ") ||
+                      "Client libre";
+                    const clientPhone = q.customerPhone || q.customer?.phone || "";
+                    const itemsCount = Array.isArray(q.items) ? q.items.length : 0;
+                    const totalQty = Array.isArray(q.items)
+                      ? q.items.reduce((acc, i) => acc + (Number(i.quantity) || 0), 0)
+                      : 0;
 
-                  return (
-                    <tr
-                      key={q.id}
-                      className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/30 transition-colors"
-                    >
-                      {/* N° Devis */}
-                      <td className="py-3.5 px-4">
-                        <button
-                          onClick={() => setPreviewQuote(q)}
-                          className="font-black text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <FileText className="h-3.5 w-3.5 shrink-0" />
-                          <span>{q.quoteNumber}</span>
-                        </button>
-                        {q.useWholesalePrice && (
-                          <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
-                            Tarif Gros
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Date */}
-                      <td className="py-3.5 px-4 whitespace-nowrap text-zinc-600 dark:text-zinc-400 font-semibold">
-                        <div>
-                          {new Date(q.createdAt).toLocaleDateString("fr-FR")}
-                        </div>
-                        <div className="text-[10px] text-zinc-400">
-                          {new Date(q.createdAt).toLocaleTimeString("fr-FR", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </div>
-                      </td>
-
-                      {/* Client */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-zinc-900 dark:text-zinc-100 truncate max-w-[180px]">
-                          {clientName}
-                        </div>
-                        {clientPhone && (
-                          <div className="text-[11px] text-zinc-400 font-medium flex items-center gap-1 mt-0.5">
-                            <Phone className="h-3 w-3" />
-                            <span>{clientPhone}</span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Articles */}
-                      <td className="py-3.5 px-4 text-center">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                          <Package className="h-3 w-3 text-zinc-400" />
-                          {itemsCount} réf. ({totalQty} u.)
-                        </span>
-                      </td>
-
-                      {/* Montant Total TTC */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="text-sm font-black text-zinc-900 dark:text-zinc-50">
-                          {fmt(q.totalAmount)}{" "}
-                          <span className="text-[10px] font-bold text-zinc-400">
-                            {currency}
-                          </span>
-                        </div>
-                        {q.discountAmount > 0 && (
-                          <div className="text-[10px] font-bold text-amber-600">
-                            Remise : -{fmt(q.discountAmount)} {currency}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Date de validité */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {q.validUntil ? (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-bold text-zinc-700 dark:text-zinc-300">
-                              {new Date(q.validUntil).toLocaleDateString("fr-FR")}
+                    return (
+                      <tr
+                        key={q.id}
+                        className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/30 transition-colors"
+                      >
+                        {/* N° Devis */}
+                        <td className="py-3.5 px-4">
+                          <button
+                            onClick={() => setPreviewQuote(q)}
+                            className="font-black text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <FileText className="h-3.5 w-3.5 shrink-0" />
+                            <span>{q.quoteNumber}</span>
+                          </button>
+                          {q.useWholesalePrice && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
+                              Tarif Gros
                             </span>
-                            {isExpiredDate && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-600 dark:text-amber-400">
-                                <AlertTriangle className="h-3 w-3" />
-                                Dépassé
-                              </span>
-                            )}
+                          )}
+                        </td>
+
+                        {/* Date */}
+                        <td className="py-3.5 px-4 whitespace-nowrap text-zinc-600 dark:text-zinc-400 font-semibold">
+                          <div>
+                            {new Date(q.createdAt).toLocaleDateString("fr-FR")}
                           </div>
-                        ) : (
-                          <span className="text-zinc-400">—</span>
-                        )}
-                      </td>
+                          <div className="text-[10px] text-zinc-400">
+                            {new Date(q.createdAt).toLocaleTimeString("fr-FR", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </div>
+                        </td>
 
-                      {/* Statut */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {isConverted ? (
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black border ${statusInfo.classes}`}
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${statusInfo.dot}`}
-                            />
-                            {statusInfo.label}
+                        {/* Client */}
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-zinc-900 dark:text-zinc-100 truncate max-w-[180px]">
+                            {clientName}
+                          </div>
+                          {clientPhone && (
+                            <div className="text-[11px] text-zinc-400 font-medium flex items-center gap-1 mt-0.5">
+                              <Phone className="h-3 w-3" />
+                              <span>{clientPhone}</span>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Articles */}
+                        <td className="py-3.5 px-4 text-center">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                            <Package className="h-3 w-3 text-zinc-400" />
+                            {itemsCount} réf. ({totalQty} u.)
                           </span>
-                        ) : (
-                          <select
-                            value={q.status}
-                            onChange={(e) =>
-                              handleQuickStatusChange(
-                                q,
-                                e.target.value as Exclude<QuoteStatus, "CONVERTED">
-                              )
-                            }
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-black border outline-none cursor-pointer ${statusInfo.classes}`}
-                            title="Changer rapidement le statut du devis"
-                          >
-                            <option value="DRAFT">Brouillon</option>
-                            <option value="SENT">Envoyé</option>
-                            <option value="ACCEPTED">Accepté</option>
-                            <option value="REJECTED">Refusé</option>
-                            <option value="EXPIRED">Expiré</option>
-                          </select>
-                        )}
-                      </td>
+                        </td>
 
-                      {/* Actions rapides */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {/* Voir / Imprimer PDF */}
-                          <button
-                            onClick={() => handlePreviewPdf(q)}
-                            disabled={pdfLoadingId === q.id}
-                            title="Ouvrir & Imprimer le PDF A4"
-                            className="p-2 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/70 dark:hover:bg-blue-900 text-blue-600 dark:text-blue-300 transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Printer className="h-4 w-4" />
-                          </button>
-
-                          {/* Télécharger PDF */}
-                          <button
-                            onClick={() => handleDownloadPdf(q)}
-                            disabled={pdfLoadingId === q.id}
-                            title="Télécharger le PDF A4"
-                            className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Download className="h-4 w-4" />
-                          </button>
-
-                          {/* Partager sur WhatsApp */}
-                          <button
-                            onClick={() => handleShareWhatsApp(q)}
-                            title="Partager le devis sur WhatsApp"
-                            className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 text-emerald-600 dark:text-emerald-300 transition-colors cursor-pointer"
-                          >
-                            <MessageCircle className="h-4 w-4" />
-                          </button>
-
-                          {/* Modifier (si non converti) */}
-                          {!isConverted && (
-                            <button
-                              onClick={() => handleOpenEdit(q)}
-                              title="Modifier le devis"
-                              className="p-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/70 dark:hover:bg-amber-900 text-amber-600 dark:text-amber-300 transition-colors cursor-pointer"
-                            >
-                              <Edit3 className="h-4 w-4" />
-                            </button>
+                        {/* Montant Total TTC */}
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="text-sm font-black text-zinc-900 dark:text-zinc-50">
+                            {fmt(q.totalAmount)}{" "}
+                            <span className="text-[10px] font-bold text-zinc-400">
+                              {currency}
+                            </span>
+                          </div>
+                          {q.discountAmount > 0 && (
+                            <div className="text-[10px] font-bold text-amber-600">
+                              Remise : -{fmt(q.discountAmount)} {currency}
+                            </div>
                           )}
+                        </td>
 
-                          {/* Convertir en Vente (si non converti) */}
-                          {!isConverted && (
-                            <button
-                              onClick={() => handleOpenConvertModal(q)}
-                              title="Convertir ce devis en vente réelle"
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black shadow-sm transition-all cursor-pointer"
-                            >
-                              <ShoppingCart className="h-3.5 w-3.5" />
-                              <span className="hidden xl:inline">
-                                Convertir en vente
+                        {/* Date de validité */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {q.validUntil ? (
+                            <div className="flex flex-col gap-0.5">
+                              <span className="font-bold text-zinc-700 dark:text-zinc-300">
+                                {new Date(q.validUntil).toLocaleDateString("fr-FR")}
                               </span>
-                            </button>
+                              {isExpiredDate && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-600 dark:text-amber-400">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  Dépassé
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-zinc-400">—</span>
                           )}
+                        </td>
 
-                          {/* Supprimer (désactivé si CONVERTED) */}
-                          <button
-                            onClick={() => !isConverted && setDeleteTarget(q)}
-                            disabled={isConverted}
-                            title={
-                              isConverted
-                                ? "Impossible de supprimer un devis converti en vente"
-                                : "Supprimer le devis"
-                            }
-                            className="p-2 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-950/50 dark:hover:bg-red-900/70 text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        {/* Statut */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {isConverted ? (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black border ${statusInfo.classes}`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${statusInfo.dot}`}
+                              />
+                              {statusInfo.label}
+                            </span>
+                          ) : (
+                            <select
+                              value={q.status}
+                              onChange={(e) =>
+                                handleQuickStatusChange(
+                                  q,
+                                  e.target.value as Exclude<QuoteStatus, "CONVERTED">
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-black border outline-none cursor-pointer ${statusInfo.classes}`}
+                              title="Changer rapidement le statut du devis"
+                            >
+                              <option value="DRAFT">Brouillon</option>
+                              <option value="SENT">Envoyé</option>
+                              <option value="ACCEPTED">Accepté</option>
+                              <option value="REJECTED">Refusé</option>
+                              <option value="EXPIRED">Expiré</option>
+                            </select>
+                          )}
+                        </td>
+
+                        {/* Actions rapides */}
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {/* Voir / Imprimer PDF */}
+                            <button
+                              onClick={() => handlePreviewPdf(q)}
+                              disabled={pdfLoadingId === q.id}
+                              title="Ouvrir & Imprimer le PDF A4"
+                              className="p-2 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/70 dark:hover:bg-blue-900 text-blue-600 dark:text-blue-300 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Printer className="h-4 w-4" />
+                            </button>
+
+                            {/* Télécharger PDF */}
+                            <button
+                              onClick={() => handleDownloadPdf(q)}
+                              disabled={pdfLoadingId === q.id}
+                              title="Télécharger le PDF A4"
+                              className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Download className="h-4 w-4" />
+                            </button>
+
+                            {/* Partager sur WhatsApp */}
+                            <button
+                              onClick={() => handleShareWhatsApp(q)}
+                              title="Partager le devis sur WhatsApp"
+                              className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 text-emerald-600 dark:text-emerald-300 transition-colors cursor-pointer"
+                            >
+                              <MessageCircle className="h-4 w-4" />
+                            </button>
+
+                            {/* Envoyer par Email (PDF A4 joint) */}
+                            <button
+                              onClick={() => handleOpenEmailModal(q)}
+                              title="Envoyer le devis par email (PDF A4 joint)"
+                              className="p-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 text-indigo-600 dark:text-indigo-300 transition-colors cursor-pointer"
+                            >
+                              <Mail className="h-4 w-4" />
+                            </button>
+
+                            {/* Modifier (si non converti) */}
+                            {!isConverted && (
+                              <button
+                                onClick={() => handleOpenEdit(q)}
+                                title="Modifier le devis"
+                                className="p-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/70 dark:hover:bg-amber-900 text-amber-600 dark:text-amber-300 transition-colors cursor-pointer"
+                              >
+                                <Edit3 className="h-4 w-4" />
+                              </button>
+                            )}
+
+                            {/* Convertir en Vente (si non converti) */}
+                            {!isConverted && (
+                              <button
+                                onClick={() => handleOpenConvertModal(q)}
+                                title="Convertir ce devis en vente réelle"
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black shadow-sm transition-all cursor-pointer"
+                              >
+                                <ShoppingCart className="h-3.5 w-3.5" />
+                                <span className="hidden xl:inline">
+                                  Convertir en vente
+                                </span>
+                              </button>
+                            )}
+
+                            {/* Supprimer (désactivé si CONVERTED) */}
+                            <button
+                              onClick={() => !isConverted && setDeleteTarget(q)}
+                              disabled={isConverted}
+                              title={
+                                isConverted
+                                  ? "Impossible de supprimer un devis converti en vente"
+                                  : "Supprimer le devis"
+                              }
+                              className="p-2 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-950/50 dark:hover:bg-red-900/70 text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
 
@@ -1709,8 +1772,8 @@ export default function QuotesPage() {
                         0;
                       const displayPrice =
                         useWholesalePrice &&
-                        p.wholeSalePrice &&
-                        p.wholeSalePrice > 0
+                          p.wholeSalePrice &&
+                          p.wholeSalePrice > 0
                           ? p.wholeSalePrice
                           : p.sellingPrice;
                       const inQuote = lines.find((l) => l.productId === p.id);
@@ -1720,11 +1783,10 @@ export default function QuotesPage() {
                           key={p.id}
                           type="button"
                           onClick={() => handleAddProductToQuote(p)}
-                          className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                            inQuote
-                              ? "border-blue-500 bg-blue-50/60 dark:bg-blue-950/40"
-                              : "border-zinc-200 dark:border-zinc-800 hover:border-blue-400 bg-white dark:bg-zinc-900"
-                          }`}
+                          className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${inQuote
+                            ? "border-blue-500 bg-blue-50/60 dark:bg-blue-950/40"
+                            : "border-zinc-200 dark:border-zinc-800 hover:border-blue-400 bg-white dark:bg-zinc-900"
+                            }`}
                         >
                           <div>
                             <div className="flex items-start justify-between gap-1">
@@ -1746,11 +1808,10 @@ export default function QuotesPage() {
                               {fmt(displayPrice)} {currency}
                             </span>
                             <span
-                              className={`text-[10px] font-bold ${
-                                stock <= 0
-                                  ? "text-amber-600"
-                                  : "text-zinc-400"
-                              }`}
+                              className={`text-[10px] font-bold ${stock <= 0
+                                ? "text-amber-600"
+                                : "text-zinc-400"
+                                }`}
                             >
                               Stock: {stock}
                             </span>
@@ -1805,8 +1866,8 @@ export default function QuotesPage() {
                           const lineTotal = Math.max(
                             0,
                             (Number(line.unitPrice) || 0) *
-                              (Number(line.quantity) || 0) -
-                              (Number(line.discount) || 0)
+                            (Number(line.quantity) || 0) -
+                            (Number(line.discount) || 0)
                           );
                           return (
                             <tr key={line.productId}>
@@ -1853,10 +1914,10 @@ export default function QuotesPage() {
                                       prev.map((l, i) =>
                                         i === idx
                                           ? {
-                                              ...l,
-                                              unitPrice: val,
-                                              customPriceTouched: true,
-                                            }
+                                            ...l,
+                                            unitPrice: val,
+                                            customPriceTouched: true,
+                                          }
                                           : l
                                       )
                                     );
@@ -2069,11 +2130,10 @@ export default function QuotesPage() {
                       key={id}
                       type="button"
                       onClick={() => setConvertMethod(id)}
-                      className={`flex items-center gap-2 p-3 rounded-xl border text-xs font-black transition-all cursor-pointer ${
-                        convertMethod === id
-                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                          : "bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700"
-                      }`}
+                      className={`flex items-center gap-2 p-3 rounded-xl border text-xs font-black transition-all cursor-pointer ${convertMethod === id
+                        ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                        : "bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700"
+                        }`}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
                       <span>{label}</span>
@@ -2096,36 +2156,36 @@ export default function QuotesPage() {
                   />
                   {Number(convertAmountReceived) >
                     Number(convertTarget.totalAmount) && (
-                    <div className="mt-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-black flex items-center justify-between">
-                      <span>Monnaie à rendre :</span>
-                      <span>
-                        {fmt(
-                          Number(convertAmountReceived) -
+                      <div className="mt-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-black flex items-center justify-between">
+                        <span>Monnaie à rendre :</span>
+                        <span>
+                          {fmt(
+                            Number(convertAmountReceived) -
                             Number(convertTarget.totalAmount)
-                        )}{" "}
-                        {currency}
-                      </span>
-                    </div>
-                  )}
+                          )}{" "}
+                          {currency}
+                        </span>
+                      </div>
+                    )}
                 </div>
               )}
 
               {/* Référence si Mobile Money / Carte */}
               {(convertMethod === "MOBILE_MONEY" ||
                 convertMethod === "BANK_CARD") && (
-                <div>
-                  <label className="block text-[10px] font-black uppercase text-zinc-400 mb-1">
-                    Référence transaction (Optionnel)
-                  </label>
-                  <input
-                    type="text"
-                    value={convertReference}
-                    onChange={(e) => setConvertReference(e.target.value)}
-                    placeholder="Ex: WAVE / OM / N° reçu..."
-                    className="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-3.5 py-2 text-xs font-bold outline-none focus:border-emerald-500"
-                  />
-                </div>
-              )}
+                  <div>
+                    <label className="block text-[10px] font-black uppercase text-zinc-400 mb-1">
+                      Référence transaction (Optionnel)
+                    </label>
+                    <input
+                      type="text"
+                      value={convertReference}
+                      onChange={(e) => setConvertReference(e.target.value)}
+                      placeholder="Ex: WAVE / OM / N° reçu..."
+                      className="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-3.5 py-2 text-xs font-bold outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                )}
 
               {/* Session de caisse info */}
               <div className="text-[11px] font-semibold text-zinc-400 flex items-center justify-between">
@@ -2157,8 +2217,8 @@ export default function QuotesPage() {
                   {converting
                     ? "Conversion..."
                     : `Valider la Vente (${fmt(
-                        convertTarget.totalAmount
-                      )} ${currency})`}
+                      convertTarget.totalAmount
+                    )} ${currency})`}
                 </span>
               </button>
             </div>
@@ -2218,31 +2278,143 @@ export default function QuotesPage() {
                 ))}
               </div>
 
-              {/* Actions PDF & WhatsApp */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* Actions PDF, Email & WhatsApp */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <button
                   onClick={() => handlePreviewPdf(previewQuote)}
-                  className="flex items-center justify-center gap-2 p-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black cursor-pointer"
+                  className="flex items-center justify-center gap-1.5 p-3 rounded-xl bg-primary hover:bg-[#002f77] text-white text-xs font-black cursor-pointer"
                 >
                   <Printer className="h-4 w-4" />
-                  <span>Imprimer PDF</span>
+                  <span>Imprimer</span>
                 </button>
                 <button
                   onClick={() => handleDownloadPdf(previewQuote)}
-                  className="flex items-center justify-center gap-2 p-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-black cursor-pointer"
+                  className="flex items-center justify-center gap-1.5 p-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-black cursor-pointer"
                 >
                   <Download className="h-4 w-4" />
-                  <span>Télécharger</span>
+                  <span>PDF</span>
+                </button>
+                <button
+                  onClick={() => {
+                    const target = previewQuote;
+                    setPreviewQuote(null);
+                    handleOpenEmailModal(target);
+                  }}
+                  className="flex items-center justify-center gap-1.5 p-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black cursor-pointer"
+                >
+                  <Mail className="h-4 w-4" />
+                  <span>Email</span>
                 </button>
                 <button
                   onClick={() => handleShareWhatsApp(previewQuote)}
-                  className="flex items-center justify-center gap-2 p-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+                  className="flex items-center justify-center gap-1.5 p-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
                 >
                   <MessageCircle className="h-4 w-4" />
                   <span>WhatsApp</span>
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          MODALE ENVOI DU DEVIS PAR EMAIL (AVEC PDF A4 JOINT)
+      ════════════════════════════════════════════════════════════════════════ */}
+      {emailTarget && (
+        <div className="fixed inset-0 z-[240] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between bg-blue-50/70 dark:bg-blue-950/30">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-primary text-white">
+                  <Mail className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-zinc-900 dark:text-zinc-50">
+                    Envoyer le devis par email
+                  </h3>
+                  <p className="text-xs font-bold text-primary dark:text-blue-400">
+                    {emailTarget.quoteNumber} • {fmt(emailTarget.totalAmount)}{" "}
+                    {currency}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setEmailTarget(null)}
+                className="p-1.5 rounded-xl text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmSendQuoteEmail} className="p-6 space-y-4">
+              <div>
+                <label className="block text-[10px] font-black uppercase text-zinc-400 mb-1">
+                  Adresse email du client *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={emailRecipient}
+                  onChange={(e) => setEmailRecipient(e.target.value)}
+                  placeholder="client@exemple.com"
+                  className="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-3.5 py-2.5 text-xs font-bold outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] font-black uppercase text-zinc-400">
+                    Message personnalisé (optionnel)
+                  </label>
+                  <span className="text-[10px] font-bold text-zinc-400">
+                    {emailCustomMessage.length}/1000
+                  </span>
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={1000}
+                  value={emailCustomMessage}
+                  onChange={(e) => setEmailCustomMessage(e.target.value)}
+                  placeholder="Ex: Bonjour, veuillez trouver ci-joint notre devis proforma..."
+                  className="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 p-3 text-xs font-medium outline-none focus:border-primary resize-none"
+                />
+              </div>
+
+              <div className="rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200/70 dark:border-blue-800/60 p-3 flex items-center gap-2.5 text-xs font-semibold text-primary dark:text-blue-300">
+                <FileText className="h-4 w-4 shrink-0" />
+                <span>
+                  Le PDF officiel du devis sera automatiquement joint à
+                  l&apos;email.
+                </span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEmailTarget(null)}
+                >
+                  Annuler
+                </Button>
+                <button
+                  type="submit"
+                  disabled={sendingEmail}
+                  className="px-5 py-2.5 rounded-xl bg-primary hover:bg-[#002f77] text-white text-xs font-black flex items-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
+                >
+                  {sendingEmail ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  <span>{sendingEmail ? "Envoi en cours..." : "Envoyer"}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

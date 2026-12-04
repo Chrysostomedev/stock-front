@@ -82,6 +82,30 @@ const AuthService = {
     const response = await axiosInstance.patch(`/auth/update/${userId}`, data);
     return response.data;
   },
+
+  /**
+   * POST /api/v1/auth/forgot-password — Demander un lien de réinitialisation par email
+   */
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const response = await axiosInstance.post("/auth/forgot-password", {
+      email: email.trim(),
+    });
+    return response.data;
+  },
+
+  /**
+   * POST /api/v1/auth/reset-password — Réinitialiser le mot de passe avec le token reçu par email
+   */
+  async resetPassword(
+    token: string,
+    newPassword: string
+  ): Promise<{ message: string }> {
+    const response = await axiosInstance.post("/auth/reset-password", {
+      token,
+      newPassword,
+    });
+    return response.data;
+  },
 };
 
 export default AuthService;

@@ -447,6 +447,9 @@ export interface CreateCreditPaymentDto {
   customerId: string;
   amount: number;
   method: PaymentMethod;
+  shopId?: string;
+  cashSessionId?: string;
+  userId?: string;
   reference?: string;
   notes?: string;
   localId?: string;

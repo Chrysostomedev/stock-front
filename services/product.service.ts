@@ -9,6 +9,13 @@ import axiosInstance from "../core/axios";
 import { withOfflineFallback, withOfflineCache } from "../core/offline-wrapper";
 import { AxiosError } from "axios";
 
+export interface ProductComponentSummary {
+  componentId: string;
+  componentName: string;
+  quantity: number;
+  componentStockQty: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -31,6 +38,8 @@ export interface Product {
   category?: { name: string };
   shop?: { name: string };
   syncStatus?: string;
+  isComposed?: boolean;
+  components?: ProductComponentSummary[];
   createdAt: string;
   updatedAt: string;
 }

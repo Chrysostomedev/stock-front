@@ -8,9 +8,11 @@ import DataTable from "@/components/ui/DataTable";
 import Modal from "@/components/ui/Modal";
 import { useToast } from "@/contexts/ToastContext";
 import { useAuth } from "@/hooks/useAuth";
+import { useDashboardShop } from "@/contexts/DashboardShopContext";
 import QuincCustomerService from "@/services/quinc/customer.service";
 import CustomerService, { Customer } from "@/services/customer.service";
 import QuincSaleService from "@/services/quinc/sale.service";
+import { CreditsAndRemindersPanel } from "@/components/credits/CreditsAndRemindersPanel";
 import {
   Users,
   Search,
@@ -39,6 +41,8 @@ interface CustomerWithDebt extends Customer {
 export default function QuincCreditsPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const { shopId: dashboardShopId, shopName } = useDashboardShop();
+  const activeShopId = dashboardShopId || user?.shopId || "";
 
   const [activeTab, setActiveTab] = useState<TabType>("directory");
   const [customers, setCustomers] = useState<CustomerWithDebt[]>([]);
@@ -334,93 +338,72 @@ export default function QuincCreditsPage() {
           >
             <span className="flex items-center gap-2">
               <CreditCard className="h-4 w-4" />
-              Recouvrement Crédits ({activeDebtors})
+              Crédits &amp; Relances ({activeDebtors})
             </span>
           </button>
         </div>
 
-        {/* KPIs (tab crédits seulement) */}
-        {activeTab === "credits" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="p-5 flex items-center justify-between border-none shadow-lg">
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">En-cours Impayé</p>
-                <h3 className="text-2xl font-black text-red-500 mt-1">{totalDebts.toLocaleString("fr-FR")} FCFA</h3>
-              </div>
-              <div className="p-3 bg-red-500/10 text-red-500 rounded-xl"><TrendingUp className="h-6 w-6" /></div>
-            </Card>
-            <Card className="p-5 flex items-center justify-between border-none shadow-lg">
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Débiteurs Actifs</p>
-                <h3 className="text-2xl font-black text-amber-600 mt-1">{activeDebtors} clients</h3>
-              </div>
-              <div className="p-3 bg-amber-500/10 text-amber-500 rounded-xl"><AlertTriangle className="h-6 w-6" /></div>
-            </Card>
-            <Card className="p-5 flex items-center justify-between border-none shadow-lg">
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Clients Sains</p>
-                <h3 className="text-2xl font-black text-emerald-600 mt-1">{customers.length - activeDebtors} clients</h3>
-              </div>
-              <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-xl"><UserCheck className="h-6 w-6" /></div>
-            </Card>
-          </div>
-        )}
-
-        {/* KPIs (tab annuaire) */}
-        {activeTab === "directory" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="p-5 flex items-center gap-4 border-l-4 border-l-red-600">
-              <div className="p-3 bg-red-600/10 text-red-600 rounded-2xl"><AlertTriangle className="h-6 w-6" /></div>
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Créances Dehors</p>
-                <h4 className="text-xl font-black text-foreground">{loading ? "..." : `${totalDebts.toLocaleString("fr-FR")} FCFA`}</h4>
-              </div>
-            </Card>
-            <Card className="p-5 flex items-center gap-4 border-l-4 border-l-emerald-600">
-              <div className="p-3 bg-emerald-600/10 text-emerald-600 rounded-2xl"><CheckCircle className="h-6 w-6" /></div>
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Recouvrements (Mois)</p>
-                <h4 className="text-xl font-black text-foreground">0 FCFA</h4>
-              </div>
-            </Card>
-            <Card className="p-5 flex items-center gap-4 border-l-4 border-l-amber-500">
-              <div className="p-3 bg-amber-500/10 text-amber-500 rounded-2xl"><Users className="h-6 w-6" /></div>
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Clients Enregistrés</p>
-                <h4 className="text-xl font-black text-foreground">{loading ? "..." : customers.length}</h4>
-              </div>
-            </Card>
-          </div>
-        )}
-
-        {/* Toolbar */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md w-full">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-            <input
-              type="text"
-              placeholder={activeTab === "credits" ? "Filtrer les débiteurs..." : "Rechercher un client ou chantier..."}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-12 pr-4 py-3 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl text-xs font-bold outline-none focus:border-primary shadow-sm transition-all"
-            />
-          </div>
-          {activeTab === "directory" && (
-            <Button variant="primary" onClick={() => handleOpenModal()} className="h-12 px-6 w-full md:w-auto">
-              <UserPlus className="h-4 w-4 mr-2" />
-              Nouveau Client
-            </Button>
-          )}
-        </div>
-
-        {/* Table */}
-        <Card className="overflow-hidden border-none shadow-xl">
-          <DataTable
-            columns={activeTab === "credits" ? creditColumns : directoryColumns}
-            data={filtered}
-            isLoading={loading}
+        {activeTab === "credits" ? (
+          <CreditsAndRemindersPanel
+            shopId={activeShopId}
+            shopName={shopName}
+            onPaymentRecorded={loadData}
           />
-        </Card>
+        ) : (
+          <>
+            {/* KPIs (tab annuaire) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card className="p-5 flex items-center gap-4 border-l-4 border-l-red-600">
+                <div className="p-3 bg-red-600/10 text-red-600 rounded-2xl"><AlertTriangle className="h-6 w-6" /></div>
+                <div>
+                  <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Créances Dehors</p>
+                  <h4 className="text-xl font-black text-foreground">{loading ? "..." : `${totalDebts.toLocaleString("fr-FR")} FCFA`}</h4>
+                </div>
+              </Card>
+              <Card className="p-5 flex items-center gap-4 border-l-4 border-l-emerald-600">
+                <div className="p-3 bg-emerald-600/10 text-emerald-600 rounded-2xl"><CheckCircle className="h-6 w-6" /></div>
+                <div>
+                  <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Clients Sains</p>
+                  <h4 className="text-xl font-black text-foreground">{loading ? "..." : customers.length - activeDebtors}</h4>
+                </div>
+              </Card>
+              <Card className="p-5 flex items-center gap-4 border-l-4 border-l-amber-500">
+                <div className="p-3 bg-amber-500/10 text-amber-500 rounded-2xl"><Users className="h-6 w-6" /></div>
+                <div>
+                  <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Clients Enregistrés</p>
+                  <h4 className="text-xl font-black text-foreground">{loading ? "..." : customers.length}</h4>
+                </div>
+              </Card>
+            </div>
+
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="relative flex-1 max-w-md w-full">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                <input
+                  type="text"
+                  placeholder="Rechercher un client ou chantier..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-12 pr-4 py-3 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl text-xs font-bold outline-none focus:border-primary shadow-sm transition-all"
+                />
+              </div>
+              <Button variant="primary" onClick={() => handleOpenModal()} className="h-12 px-6 w-full md:w-auto">
+                <UserPlus className="h-4 w-4 mr-2" />
+                Nouveau Client
+              </Button>
+            </div>
+
+            {/* Table */}
+            <Card className="overflow-hidden border-none shadow-xl">
+              <DataTable
+                columns={directoryColumns}
+                data={filtered}
+                isLoading={loading}
+              />
+            </Card>
+          </>
+        )}
       </div>
 
       {/* Modal création / édition */}

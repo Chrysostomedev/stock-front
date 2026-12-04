@@ -24,7 +24,14 @@ import {
   Download,
   Package,
   ArrowUpRight,
+  Boxes,
 } from "lucide-react";
+import { QuickCreatePackModal } from "@/components/products/QuickCreatePackModal";
+import { Product as CatalogProduct } from "@/services/product.service";
+import {
+  formatPackComposition,
+  formatPackStockTooltip,
+} from "@/lib/pack-helpers";
 
 export default function QuincProduitsPage() {
   const { user } = useAuth();
@@ -39,6 +46,7 @@ export default function QuincProduitsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [materialToEdit, setMaterialToEdit] = useState<Product | null>(null);
+  const [quickPackProduct, setQuickPackProduct] = useState<CatalogProduct | null>(null);
 
   // Form State (unitId côté backend, stockQty/minStockQty sont les vrais noms)
   const [formData, setFormData] = useState<Partial<Product> & { unitId?: string; stockQty?: number; minStockQty?: number }>({
@@ -159,12 +167,28 @@ export default function QuincProduitsPage() {
   const columns = [
     {
       header: "Matériau",
-      accessor: (m: Product) => (
-        <div className="flex flex-col">
-          <span className="text-sm font-black text-foreground">{m.name}</span>
-          <span className="text-[10px] text-zinc-400 font-bold uppercase">{m.category?.name || "Sans catégorie"}</span>
-        </div>
-      ),
+      accessor: (m: Product) => {
+        const pack = Boolean(m.isComposed || (m.components && m.components.length > 0));
+        const compLabel = formatPackComposition(m.components);
+        return (
+          <div className="flex flex-col">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-sm font-black text-foreground">{m.name}</span>
+              {pack && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  PACK
+                </span>
+              )}
+            </div>
+            {pack && compLabel && (
+              <span className="text-[10px] text-primary dark:text-blue-300 font-semibold">
+                {compLabel}
+              </span>
+            )}
+            <span className="text-[10px] text-zinc-400 font-bold uppercase">{m.category?.name || "Sans catégorie"}</span>
+          </div>
+        );
+      },
     },
     {
       header: "Unité",
@@ -180,13 +204,17 @@ export default function QuincProduitsPage() {
     },
     {
       header: "Stock",
-      accessor: (m: Product) => (
-        <div className="flex items-center gap-2">
-          <span className={`text-sm font-bold ${m.stockQuantity <= (m.minStockAlert || 5) ? "text-red-600" : "text-foreground"}`}>
-            {m.stockQuantity} {m.unit}s
-          </span>
-        </div>
-      ),
+      accessor: (m: Product) => {
+        const pack = Boolean(m.isComposed || (m.components && m.components.length > 0));
+        const tooltip = pack ? formatPackStockTooltip(m.components) : undefined;
+        return (
+          <div className="flex items-center gap-2" title={tooltip}>
+            <span className={`text-sm font-bold ${m.stockQuantity <= (m.minStockAlert || 5) ? "text-red-600" : "text-foreground"}`}>
+              {pack ? `${m.stockQuantity} pack${m.stockQuantity > 1 ? "s" : ""} dispo` : `${m.stockQuantity} ${m.unit}s`}
+            </span>
+          </div>
+        );
+      },
     },
     {
       header: "Valeur Stock",
@@ -198,6 +226,20 @@ export default function QuincProduitsPage() {
       header: "Actions",
       accessor: (m: Product) => (
         <div className="flex items-center gap-2 justify-end">
+          {!(m.isComposed || (m.components && m.components.length > 0)) && (
+            <button
+              onClick={() =>
+                setQuickPackProduct({
+                  ...(m as unknown as CatalogProduct),
+                  stockQty: m.stockQuantity,
+                })
+              }
+              title="Créer un pack à partir de ce matériau"
+              className="p-2 hover:bg-blue-50 dark:hover:bg-blue-950/30 rounded-lg text-primary dark:text-blue-300 transition-all"
+            >
+              <Boxes className="h-4 w-4" />
+            </button>
+          )}
           <button
             onClick={() => handleOpenModal(m)}
             className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-primary transition-all"
@@ -346,6 +388,13 @@ export default function QuincProduitsPage() {
         onConfirm={handleDelete}
         title="Supprimer le matériau"
         message={`Êtes-vous sûr de vouloir supprimer "${materialToEdit?.name}" du catalogue ?`}
+      />
+
+      <QuickCreatePackModal
+        unitProduct={quickPackProduct}
+        shopId={user?.shopId || ""}
+        onClose={() => setQuickPackProduct(null)}
+        onCreated={loadData}
       />
     </AppLayout>
   );

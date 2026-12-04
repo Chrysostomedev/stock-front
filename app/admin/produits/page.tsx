@@ -37,15 +37,25 @@ import {
   Printer,
   Info,
   Sparkles,
+  Boxes,
 } from "lucide-react";
 import ExportButton from "@/components/ui/ExportButton";
 import ProductBatchService from "@/services/super/productBatch.service";
 import ProductComponentService from "@/services/productComponent.service";
+import ProductComponentApiService, { ProductComponentItem } from "@/services/product-component.service";
 import { ProductBatch, ProductComponent, CreateProductBatchDto, CreateProductComponentDto } from "@/types/super";
 import { format, parseISO } from "date-fns";
 import { fr } from "date-fns/locale";
 import { BarcodeScannerModal } from "@/components/ui/BarcodeScannerModal";
 import ProductLabelModal from "@/components/products/ProductLabelModal";
+import { QuickCreatePackModal } from "@/components/products/QuickCreatePackModal";
+import { PackCompositionEditor, PackComponentDraft } from "@/components/products/PackCompositionEditor";
+import {
+  formatPackComposition,
+  formatPackStockTooltip,
+  syncPackComponents,
+  isPackProduct,
+} from "@/lib/pack-helpers";
 
 export default function AdminProduitsPage() {
   const { showToast } = useToast();
@@ -112,6 +122,13 @@ export default function AdminProduitsPage() {
   });
   const [submittingBatch, setSubmittingBatch] = useState(false);
   const [submittingComponent, setSubmittingComponent] = useState(false);
+
+  // États pour Pack / Kit dans le formulaire et modale raccourci
+  const [isPackMode, setIsPackMode] = useState(false);
+  const [packDraftRows, setPackDraftRows] = useState<PackComponentDraft[]>([]);
+  const [initialPackItems, setInitialPackItems] = useState<ProductComponentItem[]>([]);
+  const [shopProductsForPack, setShopProductsForPack] = useState<Product[]>([]);
+  const [quickPackProduct, setQuickPackProduct] = useState<Product | null>(null);
 
   // Effet de debounce pour le terme de recherche
   useEffect(() => {
@@ -196,10 +213,28 @@ export default function AdminProduitsPage() {
     loadProducts();
   }, [page, limit, debouncedSearch, filterShop, filterCategory, filterStatus]);
 
+  const loadShopProductsForPack = async (targetShopId: string) => {
+    if (!targetShopId) {
+      setShopProductsForPack([]);
+      return;
+    }
+    try {
+      const res = await ProductService.getAll({ shopId: targetShopId, limit: 200, isActive: true });
+      const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      setShopProductsForPack(list);
+    } catch {
+      setShopProductsForPack(products.filter((p) => p.shopId === targetShopId));
+    }
+  };
+
   // Gestion des modales
-  const handleOpenModal = (product: Product | null = null) => {
+  const handleOpenModal = async (product: Product | null = null) => {
+    setInitialPackItems([]);
+    setPackDraftRows([]);
     if (product) {
       setSelectedProduct(product);
+      const composed = isPackProduct(product);
+      setIsPackMode(composed);
       setFormData({
         name: product.name,
         barcode: product.barcode || "",
@@ -215,8 +250,40 @@ export default function AdminProduitsPage() {
         expiryDate: product.expiryDate ? product.expiryDate.split("T")[0] : "",
         isActive: product.isActive,
       });
+      loadShopProductsForPack(product.shopId);
+      if (composed) {
+        try {
+          const items = await ProductComponentApiService.getKitComposition(product.id);
+          setInitialPackItems(items);
+          setPackDraftRows(
+            items.map((it) => ({
+              existingId: it.id,
+              componentId: it.componentId,
+              componentName: it.component?.name || "Composant",
+              quantity: it.quantity,
+              buyingPrice: Number(it.component?.buyingPrice || 0),
+              stockQty: Number(it.component?.stockQty || 0),
+            }))
+          );
+        } catch {
+          // Fallback depuis product.components si présent
+          if (product.components?.length) {
+            setPackDraftRows(
+              product.components.map((c) => ({
+                componentId: c.componentId,
+                componentName: c.componentName,
+                quantity: c.quantity,
+                buyingPrice: 0,
+                stockQty: c.componentStockQty,
+              }))
+            );
+          }
+        }
+      }
     } else {
       setSelectedProduct(null);
+      setIsPackMode(false);
+      const defaultShopId = filterShop || (shops.length > 0 ? shops[0].id : "");
       setFormData({
         name: "",
         barcode: "",
@@ -226,12 +293,13 @@ export default function AdminProduitsPage() {
         sellingPrice: 0,
         stockQty: 0,
         minStockQty: 5,
-        shopId: filterShop || (shops.length > 0 ? shops[0].id : ""),
+        shopId: defaultShopId,
         categoryId: "",
         unitId: units.length > 0 ? units[0].id : "",
         expiryDate: "",
         isActive: true,
       });
+      loadShopProductsForPack(defaultShopId);
     }
     setHasGeneratedCode(false);
     setIsModalOpen(true);
@@ -266,17 +334,31 @@ export default function AdminProduitsPage() {
     try {
       const payload: Partial<CreateProductDto> = {
         ...formData,
+        stockQty: isPackMode ? 0 : formData.stockQty,
         expiryDate: formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null,
       };
 
       if (selectedProduct) {
-        const updated = await ProductService.update(selectedProduct.id, payload);
-        // Mise à jour locale — évite un rechargement complet de la liste paginée
-        setProducts(prev => prev.map(p => p.id === selectedProduct.id ? { ...p, ...updated } : p));
+        await ProductService.update(selectedProduct.id, payload);
+        if (isPackMode || initialPackItems.length > 0) {
+          await syncPackComponents(
+            selectedProduct.id,
+            initialPackItems,
+            isPackMode ? packDraftRows : []
+          );
+        }
         showToast("Produit mis à jour", "success");
+        loadProducts();
       } else {
         const created = await ProductService.create(payload as CreateProductDto);
-        showToast("Produit créé avec succès", "success");
+        const createdId = created?.id || (created as any)?.data?.id;
+        if (isPackMode && createdId && packDraftRows.length > 0) {
+          await syncPackComponents(createdId, [], packDraftRows);
+        }
+        showToast(
+          isPackMode ? "Pack / Kit créé avec succès" : "Produit créé avec succès",
+          "success"
+        );
         // Si le produit a un code généré (ou préfixé 200), proposer l'impression d'étiquette
         if (payload.barcode && (payload.barcode.startsWith("200") || hasGeneratedCode)) {
           setLabelProduct({
@@ -293,9 +375,13 @@ export default function AdminProduitsPage() {
         loadProducts();
       }
       setIsModalOpen(false);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Erreur save:", error);
-      showToast("Erreur lors de l'enregistrement", "error");
+      const msg = error?.response?.data?.message;
+      showToast(
+        Array.isArray(msg) ? msg.join(", ") : msg || "Erreur lors de l'enregistrement",
+        "error"
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -532,19 +618,35 @@ export default function AdminProduitsPage() {
   const columns: any[] = [
     {
       header: "Produit",
-      accessor: (item: Product) => (
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 bg-zinc-100 dark:bg-zinc-800 rounded-xl flex items-center justify-center text-primary">
-            <Package className="h-5 w-5" />
+      accessor: (item: Product) => {
+        const pack = isPackProduct(item);
+        const compLabel = formatPackComposition(item.components);
+        return (
+          <div className="flex items-center gap-3">
+            <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${pack ? "bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300" : "bg-zinc-100 dark:bg-zinc-800 text-primary"}`}>
+              {pack ? <Boxes className="h-5 w-5" /> : <Package className="h-5 w-5" />}
+            </div>
+            <div className="flex flex-col">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-black text-zinc-900 dark:text-zinc-50">{item.name}</span>
+                {pack && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                    PACK
+                  </span>
+                )}
+              </div>
+              {pack && compLabel ? (
+                <span className="text-[10px] text-primary dark:text-blue-300 font-semibold">
+                  {compLabel}
+                </span>
+              ) : null}
+              <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">
+                {item.barcode || "Pas de code-barres"}
+              </span>
+            </div>
           </div>
-          <div className="flex flex-col">
-            <span className="font-black text-zinc-900 dark:text-zinc-50">{item.name}</span>
-            <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">
-              {item.barcode || "Pas de code-barres"}
-            </span>
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       header: "Boutique",
@@ -567,14 +669,18 @@ export default function AdminProduitsPage() {
     },
     {
       header: "Stock",
-      accessor: (item: Product) => (
-        <div className="flex items-center gap-2">
-          <span className={`font-black ${item.stockQty <= item.minStockQty ? "text-red-500" : "text-emerald-500"}`}>
-            {item.stockQty}
-          </span>
-          {item.stockQty <= item.minStockQty && <AlertTriangle className="h-3 w-3 text-red-500" />}
-        </div>
-      ),
+      accessor: (item: Product) => {
+        const pack = isPackProduct(item);
+        const tooltip = pack ? formatPackStockTooltip(item.components) : undefined;
+        return (
+          <div className="flex items-center gap-1.5" title={tooltip}>
+            <span className={`font-black ${item.stockQty <= item.minStockQty ? "text-red-500" : "text-emerald-500"}`}>
+              {pack ? `${item.stockQty} pack${item.stockQty > 1 ? "s" : ""} dispo` : item.stockQty}
+            </span>
+            {item.stockQty <= item.minStockQty && <AlertTriangle className="h-3 w-3 text-red-500" />}
+          </div>
+        );
+      },
     },
     {
       header: "Statut",
@@ -634,6 +740,15 @@ export default function AdminProduitsPage() {
           >
             <Archive className="h-4 w-4 text-blue-500" />
           </button>
+          {!isPackProduct(item) && (
+            <button
+              onClick={() => setQuickPackProduct(item)}
+              title="Créer un pack à partir de ce produit"
+              className="p-2 hover:bg-blue-50 dark:hover:bg-blue-950/30 rounded-lg transition-colors text-primary dark:text-blue-300"
+            >
+              <Boxes className="h-4 w-4" />
+            </button>
+          )}
           <button
             onClick={() => openKitModal(item)}
             title="Composition kit"
@@ -792,16 +907,28 @@ export default function AdminProduitsPage() {
                     <Package className="h-5 w-5" />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="font-black text-sm text-zinc-900 dark:text-zinc-50 truncate">{item.name}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-black text-sm text-zinc-900 dark:text-zinc-50 truncate">{item.name}</span>
+                      {isPackProduct(item) && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-blue-50 dark:bg-blue-950 text-primary dark:text-blue-300 shrink-0">
+                          PACK
+                        </span>
+                      )}
+                    </div>
+                    {isPackProduct(item) && formatPackComposition(item.components) && (
+                      <span className="text-[10px] text-primary dark:text-blue-300 font-semibold truncate">
+                        {formatPackComposition(item.components)}
+                      </span>
+                    )}
                     <span className="text-[10px] text-zinc-400 font-bold tracking-tight truncate mb-1">
                       {item.barcode || "Pas de code-barres"}
                     </span>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-black text-primary">{formatPrice(item.sellingPrice)}</span>
                       <span className="text-[10px] text-zinc-300 dark:text-zinc-700">•</span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1" title={isPackProduct(item) ? formatPackStockTooltip(item.components) : undefined}>
                         <span className={`text-xs font-black ${item.stockQty <= item.minStockQty ? "text-red-500" : "text-emerald-500"}`}>
-                          Stock: {item.stockQty}
+                          {isPackProduct(item) ? `${item.stockQty} packs dispo` : `Stock: ${item.stockQty}`}
                         </span>
                         {item.stockQty <= item.minStockQty && <AlertTriangle className="h-3 w-3 text-red-500" />}
                       </div>
@@ -1037,7 +1164,10 @@ export default function AdminProduitsPage() {
                 </label>
                 <select
                   value={formData.shopId}
-                  onChange={(e) => setFormData({ ...formData, shopId: e.target.value })}
+                  onChange={(e) => {
+                    setFormData({ ...formData, shopId: e.target.value });
+                    loadShopProductsForPack(e.target.value);
+                  }}
                   className="w-full px-3 py-2.5 md:py-3 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-bold outline-none focus:border-primary transition-all"
                 >
                   <option value="">Sélectionner...</option>
@@ -1159,14 +1289,55 @@ export default function AdminProduitsPage() {
               );
             })()}
 
+            {/* Switch Pack / Kit */}
+            <div className="flex flex-col gap-3 pt-1">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-800/40 cursor-pointer">
+                <div className="flex items-center gap-2.5">
+                  <Boxes className="h-4 w-4 text-primary shrink-0" />
+                  <div>
+                    <p className="text-xs font-black text-zinc-900 dark:text-zinc-100">
+                      Ce produit est un Pack / Kit (composé d&apos;autres produits)
+                    </p>
+                    <p className="text-[10px] text-zinc-500 font-medium">
+                      Le stock est calculé automatiquement depuis ses produits unitaires
+                    </p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={isPackMode}
+                  onChange={(e) => {
+                    setIsPackMode(e.target.checked);
+                    if (e.target.checked) {
+                      setFormData((prev) => ({ ...prev, stockQty: 0 }));
+                    }
+                  }}
+                  className="h-4 w-4 accent-primary rounded cursor-pointer"
+                />
+              </label>
+
+              {isPackMode && (
+                <PackCompositionEditor
+                  availableProducts={shopProductsForPack}
+                  currentProductId={selectedProduct?.id}
+                  rows={packDraftRows}
+                  onChange={setPackDraftRows}
+                />
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Stock</label>
+                <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
+                  {isPackMode ? "Stock (auto)" : "Stock"}
+                </label>
                 <input
                   type="number"
-                  value={formData.stockQty}
+                  disabled={isPackMode}
+                  value={isPackMode ? 0 : formData.stockQty}
                   onChange={(e) => setFormData({ ...formData, stockQty: parseFloat(e.target.value) })}
-                  className="w-full px-4 py-2.5 md:py-3 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-bold outline-none focus:border-primary transition-all"
+                  title={isPackMode ? "Le stock d'un pack est calculé automatiquement à partir du stock de ses unités composantes." : undefined}
+                  className="w-full px-4 py-2.5 md:py-3 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs font-bold outline-none focus:border-primary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -1468,6 +1639,14 @@ export default function AdminProduitsPage() {
         onClose={() => setIsLabelModalOpen(false)}
         product={labelProduct}
         shopName={shops.find((s) => s.id === (labelProduct?.shopId || formData.shopId))?.name}
+      />
+
+      {/* ── MODALE CRÉATION RAPIDE DE PACK ── */}
+      <QuickCreatePackModal
+        unitProduct={quickPackProduct}
+        shopId={quickPackProduct?.shopId || filterShop || (shops[0]?.id ?? "")}
+        onClose={() => setQuickPackProduct(null)}
+        onCreated={loadProducts}
       />
     </AppLayout>
   );

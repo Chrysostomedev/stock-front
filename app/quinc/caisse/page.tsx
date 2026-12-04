@@ -11,6 +11,7 @@ import QuincCategoryService from "@/services/quinc/category.service";
 import QuincCustomerService from "@/services/quinc/customer.service";
 import QuincCashSessionService from "@/services/quinc/cashSession.service";
 import QuincSaleService from "@/services/quinc/sale.service";
+import SaleService from "@/services/sale.service";
 import QuoteService from "@/services/quote.service";
 import { Quote } from "@/types/quote.types";
 import CashierDashboardService from "@/services/super/cashierDashboard.service";
@@ -21,11 +22,16 @@ import {
   Clock, Pause, X, LayoutGrid, List,
   Package, Banknote, Smartphone, CheckCircle2,
   Wallet, Scissors, User, ChevronUp, Wrench, Printer,
-  ChevronLeft, ChevronRight, Camera, FileText, Download,
+  ChevronLeft, ChevronRight, Camera, FileText, Download, CreditCard, Mail, AlertTriangle, Send,
 } from "lucide-react";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { POS_STYLES } from "@/types/post_caise_style";
 import { BarcodeScannerModal } from "@/components/ui/BarcodeScannerModal";
+import {
+  formatPackComposition,
+  formatPackStockTooltip,
+  applyLocalStockDecrementAfterSale,
+} from "@/lib/pack-helpers";
 
 
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(Math.round(n));
@@ -41,6 +47,10 @@ export default function QuincaillerieCaissePage() {
   const { showToast } = useToast();
   const { isOnline } = useNetworkContext();
   const [lastSaleId, setLastSaleId] = useState("");
+  const [lastSaleUuid, setLastSaleUuid] = useState("");
+  const [receiptEmail, setReceiptEmail] = useState("");
+  const [sendingReceiptEmail, setSendingReceiptEmail] = useState(false);
+  const [receiptEmailSent, setReceiptEmailSent] = useState(false);
   const [showPrintConfirm, setShowPrintConfirm] = useState(false);
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
   const [saleCartSnapshot, setSaleCartSnapshot] = useState<CartItem[]>([]);
@@ -85,7 +95,7 @@ export default function QuincaillerieCaissePage() {
   const [discountAmount, setDiscountAmount] = useState(0);
 
   /* Paiement */
-  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "MOBILE_MONEY">("CASH");
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "MOBILE_MONEY" | "CREDIT">("CASH");
   const [mobileProvider, setMobileProvider] = useState<"ORANGE" | "MTN" | "WAVE">("WAVE");
   const [amountReceived, setAmountReceived] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
@@ -350,6 +360,16 @@ export default function QuincaillerieCaissePage() {
   const received = parseFloat(amountReceived) || 0;
   const change = Math.max(0, received - total);
   const totalItems = cart.reduce((s, i) => s + i.qty, 0);
+  const isPartialCash = paymentMethod === "CASH" && amountReceived.trim() !== "" && received > 0 && received < total;
+  const creditRemainder = paymentMethod === "CREDIT" ? total : isPartialCash ? total - received : 0;
+  const isCreditOperation = creditRemainder > 0;
+  const customerCurrentDebt = Number((selectedCustomer as any)?.totalDebt || 0);
+  const customerCreditLimit = Number((selectedCustomer as any)?.creditLimit || 0);
+  const exceedsCreditLimit =
+    !!selectedCustomer &&
+    isCreditOperation &&
+    customerCreditLimit > 0 &&
+    customerCurrentDebt + creditRemainder > customerCreditLimit;
 
   const inCart = (id: string) => cart.find((i) => i.product.id === id);
 
@@ -399,6 +419,31 @@ export default function QuincaillerieCaissePage() {
     setSelectedCustomer(null);
     setDiscountAmount(0);
     setMobileCartOpen(false);
+    setReceiptEmail("");
+    setReceiptEmailSent(false);
+  };
+
+  const handleSendSaleReceiptEmail = async () => {
+    const trimmed = receiptEmail.trim();
+    const targetId = lastSaleUuid || lastSaleId;
+    if (!targetId || !trimmed) {
+      showToast("Veuillez saisir une adresse email valide.", "error");
+      return;
+    }
+    setSendingReceiptEmail(true);
+    try {
+      const res = await SaleService.sendReceipt(targetId, { email: trimmed });
+      setReceiptEmailSent(true);
+      showToast(res?.message || `Reçu envoyé à ${trimmed}`, "success");
+    } catch (e: any) {
+      const errMsg = e?.response?.data?.message;
+      showToast(
+        Array.isArray(errMsg) ? errMsg.join(", ") : errMsg || "Erreur lors de l'envoi du reçu par email.",
+        "error"
+      );
+    } finally {
+      setSendingReceiptEmail(false);
+    }
   };
 
   /* ── Enregistrer le panier actuel comme Devis / Facture Proforma en 1 clic ── */
@@ -457,8 +502,33 @@ export default function QuincaillerieCaissePage() {
         "error"
       );
     }
+    if (isCreditOperation && !selectedCustomer) {
+      return showToast(
+        "Veuillez sélectionner un client pour une vente à crédit ou un paiement partiel.",
+        "error"
+      );
+    }
     setIsProcessing(true);
     try {
+      const paymentsPayload =
+        paymentMethod === "CREDIT"
+          ? [{ method: "CREDIT" as const, amount: total }]
+          : isPartialCash
+          ? [
+              { method: "CASH" as const, amount: received },
+              { method: "CREDIT" as const, amount: total - received },
+            ]
+          : [
+              {
+                method: paymentMethod,
+                amount: total,
+                reference:
+                  paymentMethod === "MOBILE_MONEY"
+                    ? `${mobileProvider}_${Date.now()}`
+                    : undefined,
+              },
+            ];
+
       const saleResult = await QuincSaleService.create({
         shopId: user.shopId,
         userId: user.id,
@@ -467,8 +537,8 @@ export default function QuincaillerieCaissePage() {
         totalAmount: total,
         discountAmount: discAmt,
         finalAmount: total,
-        paidAmount: paymentMethod === "CASH" ? (received || total) : total,
-        status: "COMPLETED" as const,
+        paidAmount: paymentMethod === "CREDIT" ? 0 : isPartialCash ? received : paymentMethod === "CASH" ? (received || total) : total,
+        status: isCreditOperation ? ("PARTIALLY_PAID" as const) : ("COMPLETED" as const),
         items: cart.map((item) => ({
           productId: item.product.id,
           productName: item.product.name,
@@ -476,45 +546,53 @@ export default function QuincaillerieCaissePage() {
           unitPrice: item.customPrice ?? item.product.sellingPrice,
           totalPrice: (item.customPrice ?? item.product.sellingPrice) * item.qty,
         })),
-        payments: [{
-          method: paymentMethod,
-          amount: total,
-          reference: paymentMethod === "MOBILE_MONEY" ? `${mobileProvider}_${Date.now()}` : undefined,
-        }],
+        payments: paymentsPayload,
       } as any);
 
-      showToast(`Vente enregistrée : ${fmt(total)} FCFA !`, "success");
+      showToast(
+        isCreditOperation
+          ? `Vente à crédit enregistrée : ${fmt(total)} FCFA !`
+          : `Vente enregistrée : ${fmt(total)} FCFA !`,
+        "success"
+      );
       // Mise à jour optimiste — évite la race condition (loadDailyStats immédiatement
       // après la vente peut retourner l'ancien total si le backend n'a pas encore committé).
       setDailyTotal(prev => prev + total);
       setDailyCount(prev => prev + 1);
 
-      // Mise à jour stock locale
+      // Mise à jour stock locale (unitaires + recalcul automatique des packs)
       setProducts((prev) =>
-        prev.map((p) => {
-          const ci = cart.find((c) => c.product.id === p.id);
-          return ci ? { ...p, stockQuantity: p.stockQuantity - ci.qty } : p;
-        })
+        applyLocalStockDecrementAfterSale(
+          prev,
+          cart.map((c) => ({ productId: c.product.id, quantity: c.qty }))
+        )
       );
 
       // Snapshots pour l'impression
       setLastSaleId((saleResult as any)?.receiptNumber || (saleResult as any)?.id || "");
+      setLastSaleUuid((saleResult as any)?.id || "");
+      setReceiptEmail((selectedCustomer as any)?.email || "");
+      setReceiptEmailSent(false);
       setSaleCartSnapshot([...cart]);
       setSaleTotalSnapshot(total);
       setSaleSubtotalSnapshot(subtotal);
       setSaleDiscountSnapshot(discAmt);
-      setSaleReceivedSnapshot(received || total);
-      setSaleChangeSnapshot(change);
+      setSaleReceivedSnapshot(paymentMethod === "CREDIT" ? 0 : received || total);
+      setSaleChangeSnapshot(paymentMethod === "CREDIT" ? 0 : change);
       setSaleCustomerSnapshot(
         (selectedCustomer as any)?.name ||
         [selectedCustomer?.firstName, selectedCustomer?.lastName].filter(Boolean).join(" ") ||
         undefined
       );
-      setSalePayMethodSnapshot(paymentMethod);
+      setSalePayMethodSnapshot(isPartialCash ? "MIXED" : paymentMethod);
       setSaleMobileProvSnapshot(paymentMethod === "MOBILE_MONEY" ? mobileProvider : undefined);
       setShowPrintConfirm(true);
-    } catch {
-      showToast("Erreur lors de la validation de la vente", "error");
+    } catch (e: any) {
+      const errMsg = e?.response?.data?.message;
+      showToast(
+        Array.isArray(errMsg) ? errMsg.join(", ") : errMsg || "Erreur lors de la validation de la vente",
+        "error"
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -772,18 +850,40 @@ export default function QuincaillerieCaissePage() {
                   {filteredProducts.map((p) => {
                     const ci = inCart(p.id);
                     const noStock = p.stockQuantity <= 0;
+                    const pack = Boolean(p.isComposed || (p.components && p.components.length > 0));
+                    const compLabel = pack ? formatPackComposition(p.components) : "";
+                    const stockTitle = pack ? formatPackStockTooltip(p.components) : undefined;
                     return (
                       <div
                         key={p.id}
                         className={`qpos-prod-card ${noStock ? "no-stock" : ""}`}
                         onClick={() => !noStock && addToCart(p)}
+                        title={stockTitle}
                       >
                         {ci && <div className="qpos-in-cart-badge">{ci.qty}</div>}
-                        <div className="qpos-prod-unit">{p.unit}</div>
+                        <div className="qpos-prod-unit" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                          <span>{p.unit}</span>
+                          {pack && (
+                            <span style={{ fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 4, background: "#EFF6FF", color: "#003b95", border: "1px solid #BFDBFE" }}>
+                              PACK
+                            </span>
+                          )}
+                        </div>
                         <div className="qpos-prod-name">{p.name}</div>
+                        {compLabel && (
+                          <div style={{ fontSize: 10, color: "#003b95", fontWeight: 600, marginTop: -2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {compLabel}
+                          </div>
+                        )}
                         <div className="qpos-prod-price">{fmt(p.sellingPrice)} <small>FCFA</small></div>
                         <div className={`qpos-prod-stock ${p.stockQuantity <= (p.minStockAlert || 5) && p.stockQuantity > 0 ? "low" : ""}`}>
-                          {noStock ? "Rupture" : p.stockQuantity <= (p.minStockAlert || 5) ? `⚠ ${p.stockQuantity} restants` : `${p.stockQuantity} en stock`}
+                          {noStock
+                            ? "Rupture"
+                            : pack
+                            ? `${p.stockQuantity} pack${p.stockQuantity > 1 ? "s" : ""} dispo`
+                            : p.stockQuantity <= (p.minStockAlert || 5)
+                            ? `⚠ ${p.stockQuantity} restants`
+                            : `${p.stockQuantity} en stock`}
                         </div>
                       </div>
                     );
@@ -794,20 +894,33 @@ export default function QuincaillerieCaissePage() {
                   {filteredProducts.map((p) => {
                     const ci = inCart(p.id);
                     const noStock = p.stockQuantity <= 0;
+                    const pack = Boolean(p.isComposed || (p.components && p.components.length > 0));
+                    const compLabel = pack ? formatPackComposition(p.components) : "";
+                    const stockTitle = pack ? formatPackStockTooltip(p.components) : undefined;
                     return (
                       <div
                         key={p.id}
                         className={`qpos-prod-row ${noStock ? "no-stock" : ""}`}
                         onClick={() => !noStock && addToCart(p)}
+                        title={stockTitle}
                       >
                         <div className="qpos-prod-row-info">
-                          <div className="qpos-prod-row-name">{p.name}</div>
-                          <div className="qpos-prod-row-sub">{p.unit} · {p.category?.name || "—"}{p.sku ? ` · ${p.sku}` : ""}</div>
+                          <div className="qpos-prod-row-name" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            <span>{p.name}</span>
+                            {pack && (
+                              <span style={{ fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 4, background: "#EFF6FF", color: "#003b95", border: "1px solid #BFDBFE" }}>
+                                PACK
+                              </span>
+                            )}
+                          </div>
+                          <div className="qpos-prod-row-sub">
+                            {compLabel ? `${compLabel} · ` : ""}{p.unit} · {p.category?.name || "—"}{p.sku ? ` · ${p.sku}` : ""}
+                          </div>
                         </div>
                         {ci && <span className="qpos-prod-row-qty-badge">{ci.qty}×</span>}
                         <div className="qpos-prod-row-price">{fmt(p.sellingPrice)} <small style={{ fontSize: 10, fontWeight: 400 }}>FCFA</small></div>
                         <div className={`qpos-prod-row-stock ${p.stockQuantity <= (p.minStockAlert || 5) && p.stockQuantity > 0 ? "low" : ""}`}>
-                          {noStock ? "Rupture" : p.stockQuantity <= (p.minStockAlert || 5) ? `⚠ ${p.stockQuantity}` : p.stockQuantity}
+                          {noStock ? "Rupture" : pack ? `${p.stockQuantity}p` : p.stockQuantity <= (p.minStockAlert || 5) ? `⚠ ${p.stockQuantity}` : p.stockQuantity}
                         </div>
                         <button className="qpos-row-add-btn" onClick={(e) => { e.stopPropagation(); if (!noStock) addToCart(p); }}>
                           <Plus size={14} />
@@ -1019,18 +1132,24 @@ export default function QuincaillerieCaissePage() {
             {/* Paiement */}
             <div className="qpos-payment">
               <div className="qpos-pay-label">Mode de paiement</div>
-              <div className="qpos-pay-methods">
+              <div className="qpos-pay-methods" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
                 <button
                   className={`qpos-pay-btn ${paymentMethod === "CASH" ? "active" : ""}`}
                   onClick={() => setPaymentMethod("CASH")}
                 >
-                  <Banknote size={16} />Espèces
+                  <Banknote size={15} />Espèces
                 </button>
                 <button
                   className={`qpos-pay-btn ${paymentMethod === "MOBILE_MONEY" ? "active" : ""}`}
                   onClick={() => setPaymentMethod("MOBILE_MONEY")}
                 >
-                  <Smartphone size={16} />Mobile
+                  <Smartphone size={15} />Mobile
+                </button>
+                <button
+                  className={`qpos-pay-btn ${paymentMethod === "CREDIT" ? "active" : ""}`}
+                  onClick={() => setPaymentMethod("CREDIT")}
+                >
+                  <CreditCard size={15} />Crédit
                 </button>
               </div>
 
@@ -1039,18 +1158,24 @@ export default function QuincaillerieCaissePage() {
                   <input
                     className="qpos-cash-input"
                     type="number"
-                    placeholder="Montant reçu…"
+                    placeholder="Montant reçu (partiel ou total)…"
                     value={amountReceived}
                     onChange={(e) => setAmountReceived(e.target.value)}
                   />
-                  {received > 0 && cart.length > 0 && (
+                  {received > 0 && cart.length > 0 && !isPartialCash && (
                     <div className="qpos-change-row">
                       <span className="qpos-change-label">Monnaie à rendre</span>
                       <span className="qpos-change-val">{fmt(change)} FCFA</span>
                     </div>
                   )}
+                  {isPartialCash && cart.length > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", borderRadius: 8, background: "rgba(245,158,11,0.14)", border: "1px solid rgba(245,158,11,0.35)", fontSize: 11, color: "#F59E0B", fontWeight: 700, marginTop: 6 }}>
+                      <span>Reste à crédit</span>
+                      <span>{fmt(total - received)} FCFA</span>
+                    </div>
+                  )}
                 </div>
-              ) : (
+              ) : paymentMethod === "MOBILE_MONEY" ? (
                 <div className="qpos-mobile-ops">
                   {(["WAVE", "ORANGE", "MTN"] as const).map((op) => (
                     <button
@@ -1061,6 +1186,21 @@ export default function QuincaillerieCaissePage() {
                       {op}
                     </button>
                   ))}
+                </div>
+              ) : (
+                <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(37,99,235,0.12)", border: "1px solid rgba(59,130,246,0.3)", fontSize: 11, color: "#93C5FD", fontWeight: 600 }}>
+                  {selectedCustomer
+                    ? `Crédit client : ${(selectedCustomer as any).name || `${selectedCustomer.firstName} ${selectedCustomer.lastName || ""}`.trim()} (Dette : ${fmt(customerCurrentDebt)} FCFA)`
+                    : "Sélectionnez un client ci-dessus pour enregistrer la vente à crédit."}
+                </div>
+              )}
+
+              {exceedsCreditLimit && (
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 6, padding: "8px 10px", borderRadius: 8, background: "rgba(245,158,11,0.16)", border: "1px solid rgba(245,158,11,0.45)", fontSize: 11, color: "#FBBF24", fontWeight: 600 }}>
+                  <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>
+                    Plafond crédit dépassé ({fmt(customerCurrentDebt + creditRemainder)} / {fmt(customerCreditLimit)} FCFA) — vous pouvez tout de même valider.
+                  </span>
                 </div>
               )}
 
@@ -1267,21 +1407,38 @@ export default function QuincaillerieCaissePage() {
                 ))}
               </div>
               <div className="pdt-payment">
-                <div className="pdt-pay-methods">
+                <div className="pdt-pay-methods" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
                   <button className={`pdt-pay-btn${paymentMethod === "CASH" ? " active" : ""}`} onClick={() => setPaymentMethod("CASH")}><Banknote size={13} />Espèces</button>
                   <button className={`pdt-pay-btn${paymentMethod === "MOBILE_MONEY" ? " active" : ""}`} onClick={() => setPaymentMethod("MOBILE_MONEY")}><Smartphone size={13} />Mobile</button>
+                  <button className={`pdt-pay-btn${paymentMethod === "CREDIT" ? " active" : ""}`} onClick={() => setPaymentMethod("CREDIT")}><CreditCard size={13} />Crédit</button>
                 </div>
                 {paymentMethod === "CASH" && (
-                  <input className="pdt-cash-input" type="number" placeholder="Montant reçu…" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} />
+                  <input className="pdt-cash-input" type="number" placeholder="Montant reçu (partiel ou total)…" value={amountReceived} onChange={(e) => setAmountReceived(e.target.value)} />
                 )}
-                {paymentMethod === "CASH" && received > 0 && cart.length > 0 && (
+                {paymentMethod === "CASH" && received > 0 && cart.length > 0 && !isPartialCash && (
                   <div className="pdt-change-row"><span>Monnaie à rendre</span><strong>{fmt(change)} FCFA</strong></div>
+                )}
+                {isPartialCash && cart.length > 0 && (
+                  <div className="pdt-change-row" style={{ color: "#D97706" }}><span>Reste à crédit</span><strong>{fmt(total - received)} FCFA</strong></div>
                 )}
                 {paymentMethod === "MOBILE_MONEY" && (
                   <div className="pdt-mobile-ops">
                     {(["WAVE","ORANGE","MTN"] as const).map((op) => (
                       <button key={op} className={`pdt-mob-op${mobileProvider === op ? " active" : ""}`} onClick={() => setMobileProvider(op)}>{op}</button>
                     ))}
+                  </div>
+                )}
+                {paymentMethod === "CREDIT" && (
+                  <div style={{ fontSize: 10, fontWeight: 700, color: selectedCustomer ? "#2563EB" : "#D97706", padding: "4px 6px", borderRadius: 6, background: selectedCustomer ? "#EFF6FF" : "#FEF3C7" }}>
+                    {selectedCustomer
+                      ? `Crédit : ${(selectedCustomer as any).name || `${selectedCustomer.firstName} ${selectedCustomer.lastName || ""}`.trim()} (Dette : ${fmt(customerCurrentDebt)} FCFA)`
+                      : "⚠ Sélectionnez un client en haut"}
+                  </div>
+                )}
+                {exceedsCreditLimit && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, fontWeight: 700, color: "#B45309", padding: "4px 6px", borderRadius: 6, background: "#FEF3C7", border: "1px solid #F59E0B" }}>
+                    <AlertTriangle size={12} style={{ flexShrink: 0 }} />
+                    <span>Plafond dépassé ({fmt(customerCurrentDebt + creditRemainder)} / {fmt(customerCreditLimit)})</span>
                   </div>
                 )}
               </div>
@@ -1340,14 +1497,22 @@ export default function QuincaillerieCaissePage() {
               filteredProducts.map((p) => {
                 const ci = inCart(p.id);
                 const noStock = p.stockQuantity < 1;
+                const pack = Boolean(p.isComposed || (p.components && p.components.length > 0));
+                const compLabel = pack ? formatPackComposition(p.components) : "";
+                const stockTitle = pack ? formatPackStockTooltip(p.components) : "";
                 return (
                   <button
                     key={p.id}
                     className={`pdt-prod-btn${noStock ? " no-stock" : ""}${ci ? " in-cart" : ""}`}
                     onClick={() => !noStock && addToCart(p)}
-                    title={`${p.name} — ${fmt(p.sellingPrice)} FCFA`}
+                    title={`${p.name} — ${fmt(p.sellingPrice)} FCFA${compLabel ? ` (${compLabel})` : ""}${stockTitle ? ` | ${stockTitle}` : ""}`}
                   >
                     {ci && <span className="pdt-prod-badge">{ci.qty}</span>}
+                    {pack && (
+                      <span style={{ fontSize: 8, fontWeight: 800, padding: "1px 4px", borderRadius: 4, background: "#EFF6FF", color: "#003b95", alignSelf: "flex-start" }}>
+                        PACK · {p.stockQuantity}
+                      </span>
+                    )}
                     <span className="pdt-prod-name">{p.name}</span>
                     <span className="pdt-prod-price">{fmt(p.sellingPrice)}</span>
                   </button>
@@ -1500,25 +1665,54 @@ export default function QuincaillerieCaissePage() {
         )}
       </div>
 
-      {/* Modal confirmation impression */}
+      {/* Modal confirmation impression + envoi reçu email */}
       {showPrintConfirm && (
         <div style={{ position: "fixed", inset: 0, zIndex: 500, background: "rgba(0,0,0,.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div style={{ background: "#fff", borderRadius: 20, padding: 28, maxWidth: 340, width: "100%", boxShadow: "0 20px 60px rgba(0,0,0,.25)", display: "flex", flexDirection: "column", gap: 20, fontFamily: "inherit" }}>
+          <div style={{ background: "#fff", borderRadius: 20, padding: 26, maxWidth: 380, width: "100%", boxShadow: "0 20px 60px rgba(0,0,0,.25)", display: "flex", flexDirection: "column", gap: 18, fontFamily: "inherit" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ width: 52, height: 52, borderRadius: 14, background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                <Printer size={24} style={{ color: "#2563EB" }} />
+              <div style={{ width: 50, height: 50, borderRadius: 14, background: "#EFF6FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <Printer size={22} style={{ color: "#2563EB" }} />
               </div>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: "#0F1E3D" }}>Imprimer le ticket ?</div>
-                <div style={{ fontSize: 12, color: "#8A9BBD", marginTop: 3 }}>Voulez-vous imprimer le reçu de cette vente ?</div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "#0F1E3D" }}>Vente enregistrée !</div>
+                <div style={{ fontSize: 12, color: "#64748B", marginTop: 3 }}>
+                  {saleCartSnapshot.length} article{saleCartSnapshot.length > 1 ? "s" : ""} · Total : <strong>{fmt(saleTotalSnapshot)} FCFA</strong>
+                </div>
               </div>
             </div>
+
+            {/* Envoi du reçu par email (optionnel) */}
+            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: "#334155" }}>
+                <Mail size={13} style={{ color: "#003b95" }} />
+                <span>Envoyer le reçu par email (optionnel)</span>
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  type="email"
+                  value={receiptEmail}
+                  onChange={(e) => { setReceiptEmail(e.target.value); setReceiptEmailSent(false); }}
+                  placeholder="client@exemple.com"
+                  style={{ flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12, color: "#0F172A", background: "#fff", outline: "none" }}
+                />
+                <button
+                  type="button"
+                  onClick={handleSendSaleReceiptEmail}
+                  disabled={sendingReceiptEmail || !receiptEmail.trim()}
+                  style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: receiptEmailSent ? "#16A34A" : "#003b95", color: "#fff", fontSize: 11, fontWeight: 700, cursor: sendingReceiptEmail || !receiptEmail.trim() ? "not-allowed" : "pointer", opacity: sendingReceiptEmail || !receiptEmail.trim() ? 0.5 : 1, display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}
+                >
+                  <Send size={12} />
+                  {sendingReceiptEmail ? "…" : receiptEmailSent ? "Envoyé" : "Envoyer"}
+                </button>
+              </div>
+            </div>
+
             <div style={{ display: "flex", gap: 10 }}>
               <button
                 onClick={resetAfterQuincSale}
                 style={{ flex: 1, padding: "12px 0", border: "1.5px solid #D0DBF0", borderRadius: 12, fontSize: 12, fontWeight: 700, color: "#4A5A7A", background: "#fff", cursor: "pointer", textTransform: "uppercase", letterSpacing: ".06em", fontFamily: "inherit" }}
               >
-                Non merci
+                Fermer
               </button>
               <button
                 onClick={() => {
@@ -1543,7 +1737,7 @@ export default function QuincaillerieCaissePage() {
                 }}
                 style={{ flex: 1, padding: "12px 0", background: "#2563EB", border: "none", borderRadius: 12, fontSize: 12, fontWeight: 700, color: "#fff", cursor: "pointer", textTransform: "uppercase", letterSpacing: ".06em", fontFamily: "inherit" }}
               >
-                Oui, imprimer
+                Imprimer ticket
               </button>
             </div>
           </div>

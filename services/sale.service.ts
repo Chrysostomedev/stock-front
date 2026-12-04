@@ -32,6 +32,7 @@ export interface CreateSaleDto {
   discountAmount?: number;
   taxAmount?: number;
   notes?: string;
+  receiptEmail?: string;
 }
 
 export type SaleStatus = "COMPLETED" | "PARTIALLY_PAID" | "VOIDED" | "REFUNDED" | "DRAFT";
@@ -79,7 +80,7 @@ export interface Sale {
   originalSaleId?: string;
   items: SaleItemDetail[];
   payments: SalePaymentDetail[];
-  customer?: { id: string; name: string; phone?: string };
+  customer?: { id: string; name: string; phone?: string; email?: string };
   user?: { id: string; name: string };
   createdAt: string;
   updatedAt?: string;
@@ -162,6 +163,19 @@ const SaleService = {
 
   async refund(saleId: string, dto: RefundSaleDto) {
     return axiosInstance.post(`/sales/${saleId}/refund`, dto).then((r) => r.data);
+  },
+
+  /**
+   * POST /api/v1/sales/:id/send-receipt — Envoyer le reçu d'une vente par email.
+   */
+  async sendReceipt(
+    saleId: string,
+    payload?: { email?: string }
+  ): Promise<{ message: string; sentTo: string }> {
+    const body = payload?.email?.trim() ? { email: payload.email.trim() } : {};
+    return axiosInstance
+      .post(`/sales/${saleId}/send-receipt`, body)
+      .then((r) => r.data);
   },
 };
 

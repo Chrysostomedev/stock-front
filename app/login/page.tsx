@@ -393,10 +393,10 @@ export default function LoginPage() {
                   </button>
                 </motion.div>
 
-                {/* Se souvenir de moi */}
+                {/* Se souvenir de moi & Mot de passe oublié */}
                 <motion.div
                   variants={itemVariants}
-                  className="flex items-center justify-between pt-0.5"
+                  className="flex items-center justify-between pt-0.5 gap-2 flex-wrap"
                 >
                   <label
                     htmlFor="rememberMe"
@@ -412,15 +412,23 @@ export default function LoginPage() {
                     <span className="font-semibold">Se souvenir de moi</span>
                   </label>
 
-                  <a
-                    href="https://wa.me/2250506832678?text=Bonjour%20administrateur,%20j'ai%20besoin%20d'aide%20pour%20me%20connecter%20sur%20SPSERVICE."
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5 text-emerald-500" />
-                    <span>Besoin d&apos;aide ?</span>
-                  </a>
+                  <div className="flex items-center gap-3">
+                    <Link
+                      href="/forgot-password"
+                      className="text-xs font-semibold text-primary hover:underline"
+                    >
+                      Mot de passe oublié ?
+                    </Link>
+                    <a
+                      href="https://wa.me/2250506832678?text=Bonjour%20administrateur,%20j'ai%20besoin%20d'aide%20pour%20me%20connecter%20sur%20SPSERVICE."
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-foreground/65 hover:text-primary"
+                      title="Assistance WhatsApp"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 text-emerald-500" />
+                    </a>
+                  </div>
                 </motion.div>
 
                 {/* Message d'erreur dynamique */}

@@ -9,7 +9,9 @@ import Modal from "@/components/ui/Modal";
 import Badge from "@/components/ui/Badge";
 import { useToast } from "@/contexts/ToastContext";
 import { useAuth } from "@/hooks/useAuth";
+import { useDashboardShop } from "@/contexts/DashboardShopContext";
 import CustomerService, { Customer } from "@/services/customer.service";
+import { CreditsAndRemindersPanel } from "@/components/credits/CreditsAndRemindersPanel";
 import {
   UserPlus,
   Search,
@@ -37,6 +39,8 @@ type TabType = "directory" | "credits";
 export default function AdminClientsPage() {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const { shopId: dashboardShopId, shopName } = useDashboardShop();
+  const activeShopId = dashboardShopId || user?.shopId || "";
 
   const [activeTab, setActiveTab] = useState<TabType>("directory");
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -350,88 +354,59 @@ export default function AdminClientsPage() {
           >
             <span className="flex items-center gap-2">
               <CreditCard className="h-4.5 w-4.5" />
-              Suivi Recouvrement Crédits ({activeDebtorsCount})
+              Crédits &amp; Relances ({activeDebtorsCount})
             </span>
           </button>
         </div>
 
-        {/* Tab 2 Detailed Credit Analysis Dashboard widgets */}
-        {activeTab === "credits" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="border-none shadow-lg bg-gradient-to-br from-red-500/5 to-red-100/5 flex items-center justify-between">
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">En-cours Total Impayé</p>
-                <h3 className="text-2xl font-black text-red-500 mt-1">
-                  {new Intl.NumberFormat('fr-FR').format(totalOutstandingDebt)} XOF
-                </h3>
+        {activeTab === "credits" ? (
+          <div className="space-y-4">
+            {isManager && activeShopId && (
+              <div className="flex justify-end">
+                <ExportButton
+                  endpoint="/reports/debts/export"
+                  params={{ shopId: activeShopId }}
+                  label="Exporter les créances"
+                  alignRight
+                />
               </div>
-              <div className="p-3 bg-red-500/15 text-red-500 rounded-xl">
-                <TrendingUp className="h-6 w-6" />
-              </div>
-            </Card>
-
-            <Card className="border-none shadow-lg bg-gradient-to-br from-amber-500/5 to-amber-100/5 flex items-center justify-between">
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Débiteurs Actifs</p>
-                <h3 className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">
-                  {activeDebtorsCount} Clients
-                </h3>
-              </div>
-              <div className="p-3 bg-amber-500/15 text-amber-500 rounded-xl">
-                <AlertTriangle className="h-6 w-6" />
-              </div>
-            </Card>
-
-            <Card className="border-none shadow-lg bg-gradient-to-br from-emerald-500/5 to-emerald-100/5 flex items-center justify-between">
-              <div>
-                <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Marge de Sécurité Globale</p>
-                <h3 className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-                  {new Intl.NumberFormat('fr-FR').format(Math.max(0, totalApprovedLimits - totalOutstandingDebt))} XOF
-                </h3>
-              </div>
-              <div className="p-3 bg-emerald-500/15 text-emerald-500 rounded-xl">
-                <UserCheck className="h-6 w-6" />
-              </div>
-            </Card>
+            )}
+            <CreditsAndRemindersPanel
+              shopId={activeShopId}
+              shopName={shopName}
+              onPaymentRecorded={loadCustomers}
+            />
           </div>
+        ) : (
+          <>
+            {/* Toolbar */}
+            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="relative flex-1 max-w-md w-full">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 h-5 w-5" />
+                <input
+                  type="text"
+                  placeholder="Rechercher un client..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pl-12 pr-4 py-3.5 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl text-xs font-bold outline-none focus:border-primary shadow-sm transition-all"
+                />
+              </div>
+              <Button onClick={() => handleOpenModal()} variant="primary" className="h-14 px-8 shadow-lg shadow-primary/20 w-full md:w-auto">
+                <UserPlus className="h-5 w-5 mr-2" />
+                Nouveau Client
+              </Button>
+            </div>
+
+            {/* Data Table */}
+            <Card className="overflow-hidden border-none shadow-xl">
+              <DataTable
+                columns={directoryColumns}
+                data={filteredCustomers}
+                isLoading={loading}
+              />
+            </Card>
+          </>
         )}
-
-        {/* Toolbar */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md w-full">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 h-5 w-5" />
-            <input
-              type="text"
-              placeholder={activeTab === "credits" ? "Filtrer les débiteurs par nom..." : "Rechercher un client..."}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-12 pr-4 py-3.5 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl text-xs font-bold outline-none focus:border-primary shadow-sm transition-all"
-            />
-          </div>
-          {activeTab === "directory" && (
-            <Button onClick={() => handleOpenModal()} variant="primary" className="h-14 px-8 shadow-lg shadow-primary/20 w-full md:w-auto">
-              <UserPlus className="h-5 w-5 mr-2" />
-              Nouveau Client
-            </Button>
-          )}
-          {activeTab === "credits" && isManager && (
-            <ExportButton
-              endpoint="/reports/debts/export"
-              params={{ shopId: user?.shopId ?? "" }}
-              label="Exporter les créances"
-              alignRight
-            />
-          )}
-        </div>
-
-        {/* Data Table */}
-        <Card className="overflow-hidden border-none shadow-xl">
-          <DataTable
-            columns={activeTab === "credits" ? creditColumns : directoryColumns}
-            data={filteredCustomers}
-            isLoading={loading}
-          />
-        </Card>
       </div>
 
       {/* Directory CRUD Modal */}

@@ -8,6 +8,13 @@ export interface Category {
   updatedAt?: string;
 }
 
+export interface ProductComponentSummary {
+  componentId: string;
+  componentName: string;
+  quantity: number;
+  componentStockQty: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -24,10 +31,14 @@ export interface Product {
   wholesalePrice?: number;
   
   stockQuantity: number;
+  stockQty?: number;
   minStockAlert: number;
   
   // Unités courantes en quincaillerie (Sac, Barre, Paquet, etc.)
   unit: string;
+  
+  isComposed?: boolean;
+  components?: ProductComponentSummary[];
   
   isActive: boolean;
   createdAt?: string;
