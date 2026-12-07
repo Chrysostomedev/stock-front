@@ -25,9 +25,12 @@ import DebtReminderService, {
   SendAllDebtRemindersResponse,
 } from "@/services/debt-reminder.service";
 import CreditPaymentService from "@/services/credit-payment.service";
+import CustomerService from "@/services/customer.service";
+import ShopService, { Shop } from "@/services/shop.service";
 import CashSessionService from "@/services/super/cashSession.service";
 import QuincCashSessionService from "@/services/quinc/cashSession.service";
 import { CreditPayment, PaymentMethod } from "@/types/super";
+import { Store } from "lucide-react";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("fr-FR").format(Math.round(Number(n) || 0));
@@ -35,23 +38,61 @@ const fmt = (n: number) =>
 interface CreditsAndRemindersPanelProps {
   shopId: string;
   shopName?: string;
+  allowAllShops?: boolean;
+  initialPayCustomerId?: string | null;
+  onInitialPayHandled?: () => void;
   onPaymentRecorded?: () => void;
 }
 
 export function CreditsAndRemindersPanel({
   shopId,
   shopName,
+  allowAllShops = false,
+  initialPayCustomerId,
+  onInitialPayHandled,
   onPaymentRecorded,
 }: CreditsAndRemindersPanelProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
 
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [selectedShopFilter, setSelectedShopFilter] = useState<string>(
+    allowAllShops ? "ALL" : shopId
+  );
   const [candidates, setCandidates] = useState<DebtReminderCandidate[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [activeCashSessionId, setActiveCashSessionId] = useState<string | undefined>(
     undefined
   );
+
+  // Sync selectedShopFilter when prop changes (for single-shop views)
+  useEffect(() => {
+    if (!allowAllShops && shopId) {
+      setSelectedShopFilter(shopId);
+    }
+  }, [allowAllShops, shopId]);
+
+  // Charger les boutiques disponibles pour le sélecteur Admin
+  useEffect(() => {
+    if (!allowAllShops) return;
+    let cancelled = false;
+    ShopService.getAll()
+      .then((res) => {
+        if (cancelled) return;
+        const list: Shop[] = Array.isArray(res) ? res : res?.data || [];
+        setShops(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [allowAllShops]);
+
+  const effectiveShopId =
+    selectedShopFilter && selectedShopFilter !== "ALL"
+      ? selectedShopFilter
+      : shopId || user?.shopId || shops[0]?.id || "";
 
   // Payment modal state
   const [payTarget, setPayTarget] = useState<DebtReminderCandidate | null>(null);
@@ -80,13 +121,57 @@ export function CreditsAndRemindersPanel({
   const [bulkResult, setBulkResult] = useState<SendAllDebtRemindersResponse | null>(null);
 
   const loadCandidates = useCallback(async () => {
-    if (!shopId) {
-      setCandidates([]);
-      return;
-    }
     setLoading(true);
     try {
-      const list = await DebtReminderService.getCandidates(shopId, 1);
+      let list: DebtReminderCandidate[] = [];
+
+      if (selectedShopFilter === "ALL" || !effectiveShopId) {
+        // Vue globale Admin : charger tous les clients endettés toutes boutiques confondues
+        const custRes = await CustomerService.getAll();
+        const raw = custRes?.data && Array.isArray(custRes.data)
+          ? custRes.data
+          : Array.isArray(custRes)
+          ? custRes
+          : [];
+        list = raw
+          .filter((c: any) => Number(c.totalDebt || 0) > 0)
+          .map((c: any) => ({
+            id: c.id,
+            name: c.name,
+            phone: c.phone || null,
+            email: c.email || null,
+            totalDebt: Number(c.totalDebt || 0),
+            hasEmail: Boolean(c.email),
+          }))
+          .sort((a: DebtReminderCandidate, b: DebtReminderCandidate) => b.totalDebt - a.totalDebt);
+      } else {
+        try {
+          list = await DebtReminderService.getCandidates(effectiveShopId, 0);
+        } catch {
+          list = [];
+        }
+        // Si la route boutique renvoie vide alors que des clients ont une dette directe, fallback global
+        if (list.length === 0 && allowAllShops) {
+          const custRes = await CustomerService.getAll();
+          const raw = custRes?.data && Array.isArray(custRes.data)
+            ? custRes.data
+            : Array.isArray(custRes)
+            ? custRes
+            : [];
+          list = raw
+            .filter((c: any) => Number(c.totalDebt || 0) > 0)
+            .map((c: any) => ({
+              id: c.id,
+              name: c.name,
+              phone: c.phone || null,
+              email: c.email || null,
+              totalDebt: Number(c.totalDebt || 0),
+              hasEmail: Boolean(c.email),
+            }))
+            .sort((a: DebtReminderCandidate, b: DebtReminderCandidate) => b.totalDebt - a.totalDebt);
+        }
+      }
+
       setCandidates(list);
     } catch (err: any) {
       const msg = err?.response?.data?.message;
@@ -99,29 +184,41 @@ export function CreditsAndRemindersPanel({
     } finally {
       setLoading(false);
     }
-  }, [shopId]);
+  }, [selectedShopFilter, effectiveShopId, allowAllShops, showToast]);
 
   const loadActiveCashSession = useCallback(async () => {
-    if (!user?.id || !shopId) return;
+    if (!user?.id) return;
     try {
       const sess = await CashSessionService.getActive(user.id).catch(() => null);
       if (sess?.id) {
         setActiveCashSessionId(sess.id);
         return;
       }
-      const qSess = await QuincCashSessionService.getActive(shopId, user.id).catch(
-        () => null
-      );
-      setActiveCashSessionId(qSess?.id);
+      if (effectiveShopId) {
+        const qSess = await QuincCashSessionService.getActive(effectiveShopId, user.id).catch(
+          () => null
+        );
+        setActiveCashSessionId(qSess?.id);
+      }
     } catch {
       setActiveCashSessionId(undefined);
     }
-  }, [shopId, user?.id]);
+  }, [effectiveShopId, user?.id]);
 
   useEffect(() => {
     loadCandidates();
     loadActiveCashSession();
   }, [loadCandidates, loadActiveCashSession]);
+
+  // Ouvrir automatiquement la modale d'encaissement si déclenchée depuis l'Annuaire
+  useEffect(() => {
+    if (!initialPayCustomerId || candidates.length === 0) return;
+    const match = candidates.find((c) => c.id === initialPayCustomerId);
+    if (match) {
+      openPayModal(match);
+      onInitialPayHandled?.();
+    }
+  }, [initialPayCustomerId, candidates, onInitialPayHandled]);
 
   const filteredCandidates = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -159,7 +256,7 @@ export function CreditsAndRemindersPanel({
 
   const handleSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payTarget || !user?.id || !shopId) return;
+    if (!payTarget) return;
     const numericAmount = Number(payAmount);
     if (!numericAmount || numericAmount <= 0) {
       showToast("Veuillez saisir un montant valide supérieur à 0.", "error");
@@ -171,8 +268,8 @@ export function CreditsAndRemindersPanel({
         customerId: payTarget.id,
         amount: numericAmount,
         method: payMethod,
-        shopId,
-        userId: user.id,
+        ...(effectiveShopId ? { shopId: effectiveShopId } : {}),
+        ...(user?.id ? { userId: user.id } : {}),
         ...(activeCashSessionId ? { cashSessionId: activeCashSessionId } : {}),
         ...(payReference.trim() ? { reference: payReference.trim() } : {}),
         ...(payNotes.trim() ? { notes: payNotes.trim() } : {}),
@@ -229,7 +326,7 @@ export function CreditsAndRemindersPanel({
     try {
       const res = await DebtReminderService.sendToCustomer(remindTarget.id, {
         email: trimmedEmail,
-        shopId,
+        ...(effectiveShopId ? { shopId: effectiveShopId } : {}),
         message: remindMessage.trim() || undefined,
       });
       showToast(
@@ -252,11 +349,14 @@ export function CreditsAndRemindersPanel({
 
   const handleSendBulkReminders = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!shopId) return;
+    if (!effectiveShopId) {
+      showToast("Veuillez sélectionner une boutique spécifique pour la relance groupée.", "error");
+      return;
+    }
     setSendingBulk(true);
     setBulkResult(null);
     try {
-      const res = await DebtReminderService.sendAll(shopId, {
+      const res = await DebtReminderService.sendAll(effectiveShopId, {
         minDebt: Math.max(0, Number(bulkMinDebt) || 1),
         message: bulkMessage.trim() || undefined,
       });
@@ -292,7 +392,7 @@ export function CreditsAndRemindersPanel({
     window.open(`https://wa.me/${cleanPhone}?text=${text}`, "_blank", "noopener,noreferrer");
   };
 
-  if (!shopId) {
+  if (!allowAllShops && !shopId) {
     return (
       <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
         Veuillez sélectionner une boutique pour consulter les crédits clients et les relances.
@@ -348,15 +448,36 @@ export function CreditsAndRemindersPanel({
 
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher un client par nom, téléphone ou email..."
-            className="w-full h-10 pl-9 pr-3 rounded-xl border border-input bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher un client par nom, téléphone ou email..."
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-input bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+            />
+          </div>
+
+          {allowAllShops && shops.length > 0 && (
+            <div className="relative flex items-center">
+              <Store className="w-4 h-4 text-primary absolute left-3 pointer-events-none" />
+              <select
+                value={selectedShopFilter}
+                onChange={(e) => setSelectedShopFilter(e.target.value)}
+                className="h-10 pl-9 pr-3 rounded-xl border border-input bg-background text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
+                aria-label="Filtrer par boutique"
+              >
+                <option value="ALL">Toutes les boutiques ({shops.length})</option>
+                {shops.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">

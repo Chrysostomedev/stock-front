@@ -31,7 +31,7 @@ import {
   Package,
   Minus,
   Plus,
-  Sparkles,
+  Wallet,
   Clock,
   Camera,
   X,
@@ -502,7 +502,7 @@ export default function InventairePhysiquePage() {
                     : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <Wallet className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </div>
             </div>
             <div className="mt-1.5 sm:mt-2.5">

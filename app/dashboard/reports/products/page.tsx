@@ -30,7 +30,7 @@ import {
   ChevronRight,
   BarChart2,
   Calendar,
-  Sparkles,
+  Percent,
 } from "lucide-react";
 
 export default function ProductSalesSummaryPage() {
@@ -248,7 +248,7 @@ export default function ProductSalesSummaryPage() {
                 Taux de Marge Moyen
               </span>
               <div className="h-8 w-8 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-600 flex items-center justify-center">
-                <Sparkles className="h-4 w-4" />
+                <Percent className="h-4 w-4" />
               </div>
             </div>
             <div className="mt-2.5">

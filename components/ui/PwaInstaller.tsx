@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Download, X, Sparkles } from "lucide-react";
+import { Download, X } from "lucide-react";
 
 export default function PwaInstaller() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -100,7 +100,6 @@ export default function PwaInstaller() {
         {/* Content */}
         <div className="flex gap-4">
           <div className="h-14 w-14 rounded-2xl bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0 relative overflow-hidden">
-            <Sparkles className="h-6 w-6 text-blue-500 absolute animate-pulse opacity-20" />
             <img src="/img/logo.png" alt="Logo SP Service" className="h-10 w-10 object-contain rounded-lg" />
           </div>
           
