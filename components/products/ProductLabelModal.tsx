@@ -8,7 +8,7 @@ import {
   generateBarcodeSvgString,
   generateQrCodeSvgString,
 } from "@/lib/barcodeUtils";
-import { Printer, QrCode, Barcode, Copy, Check, Sparkles } from "lucide-react";
+import { Printer, QrCode, Barcode, Copy, Check, CheckCircle2 } from "lucide-react";
 
 interface ProductLabelModalProps {
   isOpen: boolean;
@@ -303,7 +303,7 @@ export default function ProductLabelModal({
           </div>
 
           <span className="text-[11px] font-bold text-muted-foreground mt-3 flex items-center gap-1">
-            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
             Format prêt pour rouleau thermique autocollant
           </span>
         </div>

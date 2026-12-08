@@ -7,7 +7,6 @@ import {
   Printer,
   ExternalLink,
   CheckCircle2,
-  Sparkles,
   Barcode,
   Camera,
   ClipboardList,

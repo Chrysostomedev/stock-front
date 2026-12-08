@@ -27,6 +27,8 @@ import {
   CalendarDays,
   BarChart3,
   PieChart,
+  QrCode,
+  Briefcase,
 } from "lucide-react";
 import { UserRole } from "@/types/auth";
 
@@ -103,6 +105,8 @@ export default function Sidebar() {
     { href: "/quinc/transferts", label: "Transferts Stock", icon: <Layers className="h-5 w-5" />, roles: ["MANAGER"] },
     { href: "/quinc/depenses", label: "Dépenses/Charges", icon: <Wallet className="h-5 w-5" />, roles: ["MANAGER"] },
     { href: "/dashboard", label: "Rapports & Dashboard", shortLabel: "Rapports", icon: <PieChart className="h-5 w-5" />, roles: ["MANAGER"] },
+    { href: "/hr/admin", label: "Gestion RH & Paie", shortLabel: "RH Admin", icon: <Briefcase className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN", "MANAGER"] },
+    { href: "/hr/me", label: "Mon Pointage & RH", shortLabel: "Pointage", icon: <QrCode className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN", "CASHIER", "MANAGER", "AUDITOR"] },
     { href: "/profile", label: "Mon Profil", icon: <UserCircle className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN", "CASHIER", "MANAGER", "AUDITOR"] },
     { href: "/admin/settings", label: "Paramètres", icon: <Settings className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
   ];

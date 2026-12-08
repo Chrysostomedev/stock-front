@@ -1,6 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { X, CheckCircle2, AlertCircle, Info } from "lucide-react";
 
 type ToastType = "success" | "error" | "info";
@@ -19,19 +26,25 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const nextIdRef = useRef(1);
 
-  const showToast = (message: string, type: ToastType = "info") => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, message, type }]);
-
-    setTimeout(() => {
-      removeToast(id);
-    }, 4000);
-  };
-
-  const removeToast = (id: number) => {
+  const removeToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, []);
+
+  const showToast = useCallback(
+    (message: string, type: ToastType = "info") => {
+      const id = Date.now() * 1000 + (nextIdRef.current++ % 1000);
+      setToasts((prev) => [...prev.slice(-4), { id, message, type }]);
+
+      setTimeout(() => {
+        removeToast(id);
+      }, 4000);
+    },
+    [removeToast]
+  );
+
+  const contextValue = useMemo(() => ({ showToast }), [showToast]);
 
   const iconClasses = {
     success: <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />,
@@ -46,7 +59,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
       {/* Toast container floating at top right */}
       <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-3 max-w-xs w-full pointer-events-none select-none">

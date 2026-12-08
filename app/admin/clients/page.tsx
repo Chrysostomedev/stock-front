@@ -30,7 +30,8 @@ import {
   UserCheck,
   Users,
   TrendingUp,
-  FileText
+  FileText,
+  Banknote,
 } from "lucide-react";
 import ExportButton from "@/components/ui/ExportButton";
 
@@ -43,6 +44,7 @@ export default function AdminClientsPage() {
   const activeShopId = dashboardShopId || user?.shopId || "";
 
   const [activeTab, setActiveTab] = useState<TabType>("directory");
+  const [payCustomerId, setPayCustomerId] = useState<string | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -206,6 +208,19 @@ export default function AdminClientsPage() {
       header: "Actions",
       accessor: (c: Customer) => (
         <div className="flex items-center gap-2">
+          {Number(c.totalDebt || 0) > 0 && (
+            <button
+              onClick={() => {
+                setPayCustomerId(c.id);
+                setActiveTab("credits");
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all cursor-pointer"
+              title="Encaisser un remboursement"
+            >
+              <Banknote className="h-3.5 w-3.5" />
+              Encaisser
+            </button>
+          )}
           <button
             onClick={() => handleOpenModal(c)}
             className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg text-zinc-500 hover:text-primary transition-all"
@@ -374,6 +389,9 @@ export default function AdminClientsPage() {
             <CreditsAndRemindersPanel
               shopId={activeShopId}
               shopName={shopName}
+              allowAllShops={true}
+              initialPayCustomerId={payCustomerId}
+              onInitialPayHandled={() => setPayCustomerId(null)}
               onPaymentRecorded={loadCustomers}
             />
           </div>

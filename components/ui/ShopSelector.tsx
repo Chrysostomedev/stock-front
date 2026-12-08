@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useDashboardShop } from "@/contexts/DashboardShopContext";
-import { Store, ChevronDown, Check, Building2, Sparkles } from "lucide-react";
+import { Store, ChevronDown, Check, Building2 } from "lucide-react";
 
 export default function ShopSelector() {
   const { shops, shopId, shopName, setActiveShopId, currentShop, fullShops } = useDashboardShop();
