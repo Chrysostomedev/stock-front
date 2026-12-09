@@ -39,7 +39,9 @@ export interface Product {
   
   isComposed?: boolean;
   components?: ProductComponentSummary[];
-  
+  allowDiscount?: boolean;
+  maxDiscountPct?: number | null;
+
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -86,6 +88,9 @@ export interface Sale {
   discountAmount: number;
   finalAmount: number;
   paidAmount: number;
+  discountReason?: string;
+  discountBeneficiaryName?: string;
+  discountBeneficiaryPhone?: string;
   
   status: "COMPLETED" | "PARTIALLY_PAID" | "VOIDED" | "REFUNDED" | "DRAFT";
   
@@ -98,14 +103,17 @@ export interface Sale {
 
 export interface Customer {
   id: string;
-  shopId: string;
-  firstName: string;
+  shopId?: string;
+  name?: string;
+  firstName?: string;
   lastName?: string;
   phone: string;
   email?: string;
   address?: string;
-  loyaltyPoints: number;
-  isActive: boolean;
+  totalDebt?: number;
+  creditLimit?: number;
+  loyaltyPoints?: number;
+  isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

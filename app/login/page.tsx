@@ -466,12 +466,6 @@ export default function LoginPage() {
                       <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                     )}
                   </button>
-                  <Link
-                    href="/register"
-                    className={`flex h-12 w-full items-center justify-center rounded-lg border border-border bg-card text-sm font-medium transition-colors hover:border-primary hover:text-primary ${focusRing}`}
-                  >
-                    Créer un compte
-                  </Link>
                 </motion.div>
               </form>
             </motion.div>

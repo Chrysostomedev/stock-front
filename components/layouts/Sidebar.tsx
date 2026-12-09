@@ -29,6 +29,7 @@ import {
   PieChart,
   QrCode,
   Briefcase,
+  Activity,
 } from "lucide-react";
 import { UserRole } from "@/types/auth";
 
@@ -84,6 +85,7 @@ export default function Sidebar() {
     { href: "/admin/inventory", label: "Inventaire & Stock", shortLabel: "Stock", icon: <BarChart3 className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
     { href: "/dashboard", label: "Rapports & Dashboard", shortLabel: "Rapports", icon: <PieChart className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
     { href: "/admin/logs", label: "Journal d'activité", shortLabel: "Logs", icon: <Shield className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
+    { href: "/admin/system-health", label: "Santé Système", shortLabel: "Système", icon: <Activity className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
     { href: "/super", label: "Dashboard Super.", icon: <LayoutDashboard className="h-5 w-5" />, roles: ["CASHIER"] },
     { href: "/super/caisse", label: "Caisse Super.", icon: <ShoppingCart className="h-5 w-5" />, roles: ["CASHIER"] },
     { href: "/quotes", label: "Devis / Proforma", shortLabel: "Devis", icon: <FileText className="h-5 w-5" />, roles: ["CASHIER"] },

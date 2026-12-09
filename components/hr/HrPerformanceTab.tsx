@@ -191,6 +191,22 @@ export function HrPerformanceTab({ shopId }: HrPerformanceTabProps) {
                       Retards : <strong className="text-foreground">{rec.metrics.lateDays}j</strong>
                     </span>
                   )}
+                  {rec.metrics.totalDiscounts !== undefined && (
+                    <span>
+                      Remises :{" "}
+                      <strong
+                        className={
+                          Number(rec.metrics.discountRatePct || 0) > 5
+                            ? "text-rose-600 dark:text-rose-400"
+                            : "text-foreground"
+                        }
+                      >
+                        {fmtXof(rec.metrics.totalDiscounts)}
+                        {rec.metrics.discountRatePct !== undefined &&
+                          ` (${Number(rec.metrics.discountRatePct).toFixed(1)}%)`}
+                      </strong>
+                    </span>
+                  )}
                 </div>
               )}
 

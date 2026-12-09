@@ -58,6 +58,8 @@ export default function QuincProduitsPage() {
     stockQty: 0,
     minStockQty: 5,
     isActive: true,
+    allowDiscount: true,
+    maxDiscountPct: null,
   });
 
   const loadData = async () => {
@@ -102,6 +104,8 @@ export default function QuincProduitsPage() {
         unitId: (material as any).unitId ?? "",
         stockQty: (material as any).stockQty ?? material.stockQuantity ?? 0,
         minStockQty: (material as any).minStockQty ?? material.minStockAlert ?? 5,
+        allowDiscount: material.allowDiscount !== false,
+        maxDiscountPct: material.maxDiscountPct ?? null,
       });
     } else {
       setMaterialToEdit(null);
@@ -114,6 +118,8 @@ export default function QuincProduitsPage() {
         stockQty: 0,
         minStockQty: 5,
         isActive: true,
+        allowDiscount: true,
+        maxDiscountPct: null,
         shopId: user?.shopId,
       });
     }
@@ -375,6 +381,53 @@ export default function QuincProduitsPage() {
                 disabled={!!materialToEdit}
               />
             </div>
+          </div>
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50 p-3 space-y-2.5">
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div>
+                <span className="text-xs font-black text-zinc-700 dark:text-zinc-200 block">
+                  Autoriser les remises en caisse
+                </span>
+                <span className="text-[11px] text-zinc-500">
+                  Désactivez pour interdire toute remise caissier sur cet article
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={formData.allowDiscount !== false}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    allowDiscount: e.target.checked,
+                    maxDiscountPct: e.target.checked ? formData.maxDiscountPct ?? null : null,
+                  })
+                }
+                className="h-4 w-4 accent-primary rounded cursor-pointer"
+              />
+            </label>
+            {formData.allowDiscount !== false && (
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-zinc-200 dark:border-zinc-700">
+                <label className="text-xs font-bold text-zinc-600 dark:text-zinc-300">
+                  Plafond remise max (%) (opt.)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  placeholder="Ex. 10"
+                  value={formData.maxDiscountPct ?? ""}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      maxDiscountPct:
+                        e.target.value === "" ? null : Math.min(100, Math.max(0, Number(e.target.value))),
+                    })
+                  }
+                  className="w-24 px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-bold text-right outline-none focus:border-primary"
+                />
+              </div>
+            )}
           </div>
           <Button variant="primary" className="mt-2" onClick={handleSubmit}>
             {materialToEdit ? "Mettre à jour" : "Ajouter au stock"}

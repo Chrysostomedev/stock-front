@@ -30,6 +30,9 @@ export interface CreateSaleDto {
   items: SaleItem[];
   payments: SalePayment[];
   discountAmount?: number;
+  discountReason?: string;
+  discountBeneficiaryName?: string;
+  discountBeneficiaryPhone?: string;
   taxAmount?: number;
   notes?: string;
   receiptEmail?: string;
@@ -72,6 +75,9 @@ export interface Sale {
   total?: number;
   subtotal?: number;
   discountAmount: number;
+  discountReason?: string | null;
+  discountBeneficiaryName?: string | null;
+  discountBeneficiaryPhone?: string | null;
   finalAmount: number;
   paidAmount: number;
   taxAmount?: number;
@@ -103,6 +109,65 @@ export interface RefundSaleDto {
   reference?: string;
   returnToStock: boolean;
   reason: string;
+}
+
+export interface DiscountAuditSummary {
+  totalSales: number;
+  discountedSalesCount: number;
+  totalRevenue: number;
+  totalDiscounts: number;
+  discountRatePct: number;
+}
+
+export interface DiscountAuditCashier {
+  userId: string;
+  cashierName: string;
+  role: string;
+  totalSales: number;
+  totalRevenue: number;
+  discountedSalesCount: number;
+  totalDiscounts: number;
+  discountRatePct: number;
+}
+
+export interface DiscountAuditBeneficiary {
+  beneficiaryName: string;
+  beneficiaryPhone: string | null;
+  discountCount: number;
+  totalDiscount: number;
+  cashiers: string[];
+}
+
+export interface DiscountAuditItem {
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+}
+
+export interface DiscountAuditDetail {
+  saleId: string;
+  receiptNumber: string;
+  createdAt: string;
+  cashierId: string;
+  cashierName: string;
+  customerId: string | null;
+  beneficiaryName: string;
+  beneficiaryPhone: string | null;
+  discountReason: string | null;
+  totalAmount: number;
+  totalDiscount: number;
+  discountPct: number;
+  items: DiscountAuditItem[];
+}
+
+export interface DiscountAuditResponse {
+  shopId: string;
+  period: { from: string; to: string };
+  summary: DiscountAuditSummary;
+  byCashier: DiscountAuditCashier[];
+  suspiciousBeneficiaries: DiscountAuditBeneficiary[];
+  details: DiscountAuditDetail[];
 }
 
 const SaleService = {
@@ -175,6 +240,20 @@ const SaleService = {
     const body = payload?.email?.trim() ? { email: payload.email.trim() } : {};
     return axiosInstance
       .post(`/sales/${saleId}/send-receipt`, body)
+      .then((r) => r.data);
+  },
+
+  /**
+   * GET /api/v1/sales/discount-audit — Tableau d'audit anti-fraude des remises.
+   */
+  async getDiscountAudit(params: {
+    shopId: string;
+    fromDate?: string;
+    toDate?: string;
+    userId?: string;
+  }): Promise<DiscountAuditResponse> {
+    return axiosInstance
+      .get("/sales/discount-audit", { params })
       .then((r) => r.data);
   },
 };

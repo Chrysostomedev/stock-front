@@ -224,6 +224,8 @@ export interface PerformanceMetrics {
   salesCount?: number;
   salesTarget?: number;
   cashDiscrepancy?: number;
+  totalDiscounts?: number;
+  discountRatePct?: number;
   lateDays?: number;
   presentDays?: number;
   workedHours?: number;

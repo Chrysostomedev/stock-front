@@ -40,6 +40,8 @@ export interface Product {
   syncStatus?: string;
   isComposed?: boolean;
   components?: ProductComponentSummary[];
+  allowDiscount?: boolean;
+  maxDiscountPct?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -62,6 +64,8 @@ export interface CreateProductDto {
   shopId: string;
   categoryId?: string;
   unitId?: string;
+  allowDiscount?: boolean;
+  maxDiscountPct?: number | null;
 }
 
 /** Helper pour rechercher dans le cache local des produits si la clé exacte est absente offline */
