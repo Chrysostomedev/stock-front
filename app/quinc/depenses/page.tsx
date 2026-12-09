@@ -94,10 +94,15 @@ export default function QuincDepensesPage() {
       setExpenses(prev => prev.filter(e => e.id !== id));
       showToast("Dépense supprimée", "success");
     } catch (error: any) {
+      const apiMsg = error?.response?.data?.message;
+      const msg = Array.isArray(apiMsg) ? apiMsg.join(", ") : apiMsg;
       if (error?.response?.status === 403) {
-        showToast("Cette dépense est générée automatiquement et ne peut pas être supprimée.", "error");
+        showToast(
+          msg || "Cette dépense est générée automatiquement et ne peut pas être supprimée.",
+          "error"
+        );
       } else {
-        showToast("Erreur lors de la suppression", "error");
+        showToast(msg || "Erreur lors de la suppression", "error");
       }
     }
   };

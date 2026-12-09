@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AppLayout from "@/components/layouts/AppLayout";
 import ConfirmModal from "@/components/ui/ConfirmModal";
+import FinOpsMonthlySummariesTab from "@/components/system-health/FinOpsMonthlySummariesTab";
+import DataQualityTab from "@/components/system-health/DataQualityTab";
+import AccountingLocksTab from "@/components/system-health/AccountingLocksTab";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/contexts/ToastContext";
 import SystemHealthService from "@/services/system-health.service";
@@ -18,6 +21,9 @@ import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  Archive,
+  BarChart3,
+  BellRing,
   CheckCircle2,
   Clock,
   Cpu,
@@ -35,6 +41,7 @@ import {
   Search,
   Server,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Store,
   Trash2,
@@ -43,6 +50,7 @@ import {
   Wrench,
 } from "lucide-react";
 
+type SystemHealthTab = "overview" | "finops" | "dataQuality" | "accountingClose";
 type PresenceFilter = "ALL" | "ONLINE" | "IDLE_OR_CASH" | "OFFLINE";
 
 const SEVERITY_ORDER: Record<HealthAlertSeverity, number> = {
@@ -143,6 +151,7 @@ export default function SystemHealthPage() {
   const isSuperAdmin = user?.role === "SUPER_ADMIN";
   const isAdmin = user?.role === "ADMIN" || isSuperAdmin;
 
+  const [activeTab, setActiveTab] = useState<SystemHealthTab>("overview");
   const [overview, setOverview] = useState<SystemHealthOverviewResponse | null>(null);
   const [onlineData, setOnlineData] = useState<OnlineUsersResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -150,6 +159,10 @@ export default function SystemHealthPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
+
+  // Alerte Proactive Brevo (SUPER_ADMIN)
+  const [forceAlertEmail, setForceAlertEmail] = useState(false);
+  const [checkingAlerts, setCheckingAlerts] = useState(false);
 
   // Filtres utilisateurs en ligne
   const [presenceFilter, setPresenceFilter] = useState<PresenceFilter>("ALL");
@@ -294,6 +307,35 @@ export default function SystemHealthPage() {
     }
   };
 
+  const handleCheckAlertsNow = async () => {
+    setCheckingAlerts(true);
+    try {
+      const res = await SystemHealthService.checkAlertsNow(forceAlertEmail);
+      if (res.notified) {
+        const recipients = res.sentTo?.length ? res.sentTo.join(", ") : "destinataires configurés";
+        showToast(
+          `Alerte Brevo envoyée à : ${recipients} (Score ${res.healthScore}/100 · ${res.alertsCount} alerte(s))`,
+          "success"
+        );
+      } else {
+        showToast(
+          `Aucun email envoyé : ${res.reason || "Aucune alerte critique"} (Score ${res.healthScore}/100)`,
+          "info"
+        );
+      }
+      await loadAll(true);
+    } catch (err: unknown) {
+      const rawMsg = (err as { response?: { data?: { message?: string | string[] } } })
+        ?.response?.data?.message;
+      const msg = Array.isArray(rawMsg)
+        ? rawMsg.join(", ")
+        : rawMsg || "Erreur lors du contrôle des alertes par email.";
+      showToast(msg, "error");
+    } finally {
+      setCheckingAlerts(false);
+    }
+  };
+
   const handleRetrySync = async () => {
     setRunningRetrySync(true);
     try {
@@ -377,6 +419,78 @@ export default function SystemHealthPage() {
       }
     >
       <div className="max-w-7xl mx-auto space-y-5 pb-24 md:pb-12">
+        {/* Navigation 4 Onglets Cockpit Super Admin */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1.5 -mx-1 px-1">
+          {(
+            [
+              {
+                id: "overview",
+                label: "Vue Globale & Utilisateurs",
+                Icon: Activity,
+                badge: sortedAlerts.length > 0 ? String(sortedAlerts.length) : undefined,
+              },
+              {
+                id: "finops",
+                label: "FinOps & Résumés Mensuels",
+                Icon: BarChart3,
+              },
+              {
+                id: "dataQuality",
+                label: "Qualité de Données",
+                Icon: ShieldCheck,
+              },
+              {
+                id: "accountingClose",
+                label: "Clôture & Archives Comptables",
+                Icon: Archive,
+              },
+            ] as {
+              id: SystemHealthTab;
+              label: string;
+              Icon: React.FC<{ className?: string }>;
+              badge?: string;
+            }[]
+          ).map(({ id, label, Icon, badge }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`inline-flex items-center gap-2 px-3.5 sm:px-4 h-10 sm:h-11 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
+                  active
+                    ? "bg-primary text-white border-primary shadow-sm"
+                    : "bg-card text-zinc-600 dark:text-zinc-300 border-border hover:border-primary/40"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{label}</span>
+                {badge && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-black leading-none ${
+                      active ? "bg-white/20 text-white" : "bg-rose-100 text-rose-700"
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTab === "finops" && (
+          <FinOpsMonthlySummariesTab isSuperAdmin={isSuperAdmin} />
+        )}
+
+        {activeTab === "dataQuality" && <DataQualityTab />}
+
+        {activeTab === "accountingClose" && (
+          <AccountingLocksTab isSuperAdmin={isSuperAdmin} />
+        )}
+
+        {activeTab === "overview" && (
+          <>
         {/* Contrôle auto-refresh mobile + Score Global */}
         <div className={`rounded-2xl border p-4 sm:p-5 ${statusMeta.ring} transition-colors`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -426,6 +540,33 @@ export default function SystemHealthPage() {
                 className="h-4 w-4 accent-primary"
               />
             </label>
+
+            {isSuperAdmin && (
+              <div className="flex flex-wrap items-center gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-black/10 dark:border-white/10">
+                <label className="inline-flex items-center gap-2 rounded-xl border border-border bg-card/90 px-3 h-9 text-xs font-semibold text-foreground cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={forceAlertEmail}
+                    onChange={(e) => setForceAlertEmail(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-primary cursor-pointer"
+                  />
+                  <span>Forcer l&apos;envoi même si tout est OK</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleCheckAlertsNow}
+                  disabled={checkingAlerts}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#003b95] hover:bg-[#002d73] text-white px-3.5 h-9 text-xs font-bold shadow-xs transition disabled:opacity-60 cursor-pointer"
+                >
+                  {checkingAlerts ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <BellRing className="h-3.5 w-3.5" />
+                  )}
+                  <span>Contrôler &amp; Alerter par Email</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1223,6 +1364,8 @@ export default function SystemHealthPage() {
                 </div>
               )}
           </div>
+        )}
+          </>
         )}
       </div>
 

@@ -249,7 +249,11 @@ export default function LoginPage() {
       const status = err.response?.status;
       const backendMessage = err.response?.data?.message;
 
-      if (status === 404) {
+      if (status === 429) {
+        setError(
+          "Trop de tentatives. Veuillez patienter 15 minutes avant de réessayer."
+        );
+      } else if (status === 404) {
         setError("Aucun compte trouvé avec ce numéro de téléphone.");
       } else if (status === 401) {
         setError("Mot de passe incorrect. Veuillez vérifier votre saisie.");
