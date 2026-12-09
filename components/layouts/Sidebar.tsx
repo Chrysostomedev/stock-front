@@ -84,7 +84,6 @@ export default function Sidebar() {
     { href: "/admin/agenda", label: "Agenda des ventes", shortLabel: "Agenda", icon: <CalendarDays className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
     { href: "/admin/inventory", label: "Inventaire & Stock", shortLabel: "Stock", icon: <BarChart3 className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
     { href: "/dashboard", label: "Rapports & Dashboard", shortLabel: "Rapports", icon: <PieChart className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
-    { href: "/admin/logs", label: "Journal d'activité", shortLabel: "Logs", icon: <Shield className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
     { href: "/admin/system-health", label: "Santé Système", shortLabel: "Système", icon: <Activity className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
     { href: "/super", label: "Dashboard Super.", icon: <LayoutDashboard className="h-5 w-5" />, roles: ["CASHIER"] },
     { href: "/super/caisse", label: "Caisse Super.", icon: <ShoppingCart className="h-5 w-5" />, roles: ["CASHIER"] },
@@ -113,7 +112,7 @@ export default function Sidebar() {
     { href: "/admin/settings", label: "Paramètres", icon: <Settings className="h-5 w-5" />, roles: ["ADMIN", "SUPER_ADMIN"] },
   ];
 
-  const bottomMobileLabels = ["Administration", "Transferts de Stock", "Journal d'activité"];
+  const bottomMobileLabels = ["Administration", "Transferts de Stock", "Santé Système"];
 
   // Inférence du rôle à partir du pathname côté serveur pour garantir une hydratation 100% cohérente
   const inferredRole: UserRole | undefined = pathname?.startsWith("/admin")
