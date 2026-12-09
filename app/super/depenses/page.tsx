@@ -94,8 +94,10 @@ export default function SuperDepensesPage() {
       setIsModalOpen(false);
       setFormData({ title: "", amount: "", category: ExpenseCategory.OTHER, description: "" });
       loadExpenses();
-    } catch (error) {
-      showToast("Échec de l'enregistrement", "error");
+    } catch (error: any) {
+      const apiMsg = error?.response?.data?.message;
+      const msg = Array.isArray(apiMsg) ? apiMsg.join(", ") : apiMsg;
+      showToast(msg || "Échec de l'enregistrement", "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -108,10 +110,15 @@ export default function SuperDepensesPage() {
       showToast("Dépense supprimée", "success");
       loadExpenses();
     } catch (error: any) {
+      const apiMsg = error?.response?.data?.message;
+      const msg = Array.isArray(apiMsg) ? apiMsg.join(", ") : apiMsg;
       if (error?.response?.status === 403) {
-        showToast("Cette dépense est générée automatiquement et ne peut pas être supprimée.", "error");
+        showToast(
+          msg || "Cette dépense est générée automatiquement et ne peut pas être supprimée.",
+          "error"
+        );
       } else {
-        showToast("Erreur lors de la suppression", "error");
+        showToast(msg || "Erreur lors de la suppression", "error");
       }
     }
   };

@@ -12,6 +12,7 @@ import { HrAttendanceSheetTab } from "@/components/hr/HrAttendanceSheetTab";
 import { HrLeavesAdvancesTab } from "@/components/hr/HrLeavesAdvancesTab";
 import { HrPerformanceTab } from "@/components/hr/HrPerformanceTab";
 import { HrPayrollTab } from "@/components/hr/HrPayrollTab";
+import HrDiscountAuditTab from "@/components/hr/HrDiscountAuditTab";
 import {
   Users,
   QrCode,
@@ -22,6 +23,7 @@ import {
   Store,
   ShieldAlert,
   UserCheck,
+  Percent,
 } from "lucide-react";
 
 type HrAdminTab =
@@ -30,6 +32,7 @@ type HrAdminTab =
   | "attendance"
   | "leaves"
   | "performance"
+  | "discountAudit"
   | "payroll";
 
 export default function HrAdminPage() {
@@ -95,6 +98,7 @@ export default function HrAdminPage() {
     { id: "attendance", label: "Présences & Anomalies", Icon: Clock },
     { id: "leaves", label: "Congés & Avances", Icon: CalendarDays },
     { id: "performance", label: "Performance", Icon: Award },
+    { id: "discountAudit", label: "Audit des Remises", Icon: Percent },
     { id: "payroll", label: "Paie & Bulletins", Icon: FileText, adminOnly: true },
   ];
 
@@ -232,6 +236,9 @@ export default function HrAdminPage() {
             )}
             {activeTab === "performance" && (
               <HrPerformanceTab shopId={activeShopId} />
+            )}
+            {activeTab === "discountAudit" && (
+              <HrDiscountAuditTab shopId={activeShopId} />
             )}
             {activeTab === "payroll" && isAdmin && (
               <HrPayrollTab shopId={activeShopId} />

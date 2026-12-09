@@ -22,7 +22,7 @@ import { useNetworkContext } from "@/contexts/NetworkContext";
 ───────────────────────────────────────────────────────── */
 import {
   ShoppingCart, Search, Plus, Minus, CheckCircle2,
-  Smartphone, Banknote, Wallet, User, X, LayoutGrid,
+  Smartphone, Banknote, Wallet, User, UserPlus, X, LayoutGrid,
   List, ShoppingBag, Package,
   ChevronUp, Scissors, RefreshCw, Trash2,
   Clock, Pause, Printer, ChevronLeft, ChevronRight, Camera, FileText, Download, CreditCard, Mail, AlertTriangle, Send
@@ -31,6 +31,8 @@ import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { POS_STYLES } from "@/types/post-caise-super";
 import { BarcodeScannerModal } from "@/components/ui/BarcodeScannerModal";
 import UnknownBarcodeModal from "@/components/pos/UnknownBarcodeModal";
+import PosCustomerSelector from "@/components/pos/PosCustomerSelector";
+import DiscountJustificationBox from "@/components/pos/DiscountJustificationBox";
 import {
   formatPackComposition,
   formatPackStockTooltip,
@@ -97,6 +99,22 @@ export default function SuperCaissePage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [discountReason, setDiscountReason] = useState<string>("");
+  const [discountBeneficiaryName, setDiscountBeneficiaryName] = useState<string>("");
+  const [discountBeneficiaryPhone, setDiscountBeneficiaryPhone] = useState<string>("");
+  const [quickCustomerModalOpen, setQuickCustomerModalOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (selectedCustomer) {
+      setDiscountBeneficiaryName(selectedCustomer.name || "");
+      setDiscountBeneficiaryPhone(selectedCustomer.phone || "");
+    }
+  }, [selectedCustomer]);
+
+  const handleQuickCustomerCreated = (created: Customer) => {
+    setCustomers((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+    setSelectedCustomer(created);
+  };
 
   /* Paiement */
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "MOBILE_MONEY" | "CREDIT">("CASH");
@@ -376,9 +394,27 @@ export default function SuperCaissePage() {
       }).filter((i) => i.quantity > 0)
     );
   };
-  /* ── Calculs ── */
+  /* ── Calculs & Règles Anti-Fraude Remises ── */
+  const isCashier = user?.role === "CASHIER";
   const subtotal = cart.reduce((s, i) => s + i.product.sellingPrice * i.quantity, 0);
-  const discAmt = Math.max(0, Math.min(subtotal, discountAmount));
+  const maxAllowedDiscount = isCashier
+    ? cart.reduce((sum, i) => {
+        const lineTotal = i.product.sellingPrice * i.quantity;
+        if (i.product.allowDiscount === false) return sum;
+        if (i.product.maxDiscountPct != null) {
+          return sum + Math.floor((lineTotal * Number(i.product.maxDiscountPct)) / 100);
+        }
+        return sum + lineTotal;
+      }, 0)
+    : subtotal;
+  const allItemsDisallowDiscount = isCashier && cart.length > 0 && maxAllowedDiscount <= 0;
+  const discAmt = Math.max(0, Math.min(maxAllowedDiscount, discountAmount));
+  const discountJustificationMissing =
+    isCashier &&
+    discAmt > 0 &&
+    (!discountBeneficiaryName.trim() ||
+      !discountBeneficiaryPhone.trim() ||
+      !discountReason.trim());
   const total = subtotal - discAmt;
   const received = parseFloat(amountReceived) || 0;
   const change = Math.max(0, received - total);
@@ -466,7 +502,13 @@ export default function SuperCaissePage() {
     }
     if (isCreditOperation && !selectedCustomer) {
       return showToast(
-        "Veuillez sélectionner un client pour une vente à crédit ou un paiement partiel.",
+        "Veuillez sélectionner ou créer un client pour une vente à crédit ou un paiement partiel.",
+        "error"
+      );
+    }
+    if (discountJustificationMissing) {
+      return showToast(
+        "Renseignez le nom, le téléphone du client bénéficiaire et le motif de la remise.",
         "error"
       );
     }
@@ -504,6 +546,13 @@ export default function SuperCaissePage() {
         })),
         payments: paymentsPayload,
         discountAmount: discAmt,
+        ...(discAmt > 0
+          ? {
+              discountReason: discountReason.trim() || undefined,
+              discountBeneficiaryName: discountBeneficiaryName.trim() || undefined,
+              discountBeneficiaryPhone: discountBeneficiaryPhone.trim() || undefined,
+            }
+          : {}),
         notes: isPartialCash
           ? `Vente par ${user.name} (Paiement partiel : ${fmt(received)} XOF payé, ${fmt(total - received)} XOF à crédit)`
           : paymentMethod === "CREDIT"
@@ -550,6 +599,9 @@ export default function SuperCaissePage() {
     setAmountReceived("");
     setSelectedCustomer(null);
     setDiscountAmount(0);
+    setDiscountReason("");
+    setDiscountBeneficiaryName("");
+    setDiscountBeneficiaryPhone("");
     setMobileCartOpen(false);
     setReceiptEmail("");
     setReceiptEmailSent(false);
@@ -1097,36 +1149,22 @@ export default function SuperCaissePage() {
               </div>
             </div>
 
-            {/* Sélection client */}
+            {/* Sélection client + Création rapide */}
             <div className="pos-cust-wrap">
               <div className="pos-cust-label">
                 <User size={12} style={{ display: "inline", marginRight: 4, verticalAlign: -2 }} />
                 Client
               </div>
-              {selectedCustomer ? (
-                <div className="pos-cust-selected">
-                  <div className="pos-cust-name">
-                    <User size={13} />
-                    {selectedCustomer.name}
-                  </div>
-                  <button className="pos-cust-clear" onClick={() => setSelectedCustomer(null)}>
-                    <X size={14} />
-                  </button>
-                </div>
-              ) : (
-                <select
-                  className="pos-cust-select"
-                  onChange={(e) => setSelectedCustomer(customers.find((c) => c.id === e.target.value) || null)}
-                  value=""
-                >
-                  <option value="">— Client de passage —</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}{c.phone ? ` (${c.phone})` : ""}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <PosCustomerSelector
+                customers={customers}
+                selectedCustomer={selectedCustomer}
+                onSelect={setSelectedCustomer}
+                onCustomerCreated={handleQuickCustomerCreated}
+                shopId={user?.shopId}
+                darkSurface
+                externalModalOpen={quickCustomerModalOpen}
+                onExternalModalClose={() => setQuickCustomerModalOpen(false)}
+              />
             </div>
 
             {/* Articles */}
@@ -1139,7 +1177,18 @@ export default function SuperCaissePage() {
               ) : (
                 cart.map((item) => (
                   <div key={item.product.id} className="pos-ci">
-                    <div className="pos-ci-name">{item.product.name}</div>
+                    <div className="pos-ci-name" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                      <span>{item.product.name}</span>
+                      {item.product.allowDiscount === false ? (
+                        <span style={{ fontSize: 9, fontWeight: 700, padding: "1px 5px", borderRadius: 4, background: "rgba(239,68,68,0.18)", color: "#FCA5A5" }}>
+                          Sans remise
+                        </span>
+                      ) : item.product.maxDiscountPct != null ? (
+                        <span style={{ fontSize: 9, fontWeight: 700, padding: "1px 5px", borderRadius: 4, background: "rgba(245,158,11,0.18)", color: "#FCD34D" }}>
+                          Max {item.product.maxDiscountPct}%
+                        </span>
+                      ) : null}
+                    </div>
                     <div className="pos-ci-meta">
                       <span>{fmt(item.product.sellingPrice)} XOF</span>
                       <span>× {item.quantity}</span>
@@ -1173,23 +1222,42 @@ export default function SuperCaissePage() {
                 <span className="pos-tot-val">{fmt(subtotal)} XOF</span>
               </div>
               <div className="pos-tot-row pos-discount-row">
-                <label>
+                <label title={allItemsDisallowDiscount ? "Remise non autorisée sur ce produit" : undefined}>
                   <Scissors size={12} />
-                  Remise
+                  Remise{isCashier && cart.length > 0 && maxAllowedDiscount < subtotal ? ` (max ${fmt(maxAllowedDiscount)})` : ""}
                 </label>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <input
                     className="pos-discount-input"
                     type="number"
                     min={0}
-                    max={subtotal}
-                    placeholder="0"
-                    value={discountAmount || ""}
-                    onChange={(e) => setDiscountAmount(Math.max(0, parseFloat(e.target.value) || 0))}
+                    max={maxAllowedDiscount}
+                    disabled={allItemsDisallowDiscount}
+                    title={allItemsDisallowDiscount ? "Remise non autorisée sur ce produit" : undefined}
+                    placeholder={allItemsDisallowDiscount ? "Interdite" : "0"}
+                    value={discAmt || ""}
+                    onChange={(e) => setDiscountAmount(Math.min(maxAllowedDiscount, Math.max(0, parseFloat(e.target.value) || 0)))}
                   />
                   <span className="pos-discount-unit">XOF</span>
                 </div>
               </div>
+              {discAmt > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <DiscountJustificationBox
+                    totalDiscount={discAmt}
+                    isCashier={isCashier}
+                    selectedCustomerName={selectedCustomer?.name}
+                    selectedCustomerPhone={selectedCustomer?.phone}
+                    beneficiaryName={discountBeneficiaryName}
+                    beneficiaryPhone={discountBeneficiaryPhone}
+                    reason={discountReason}
+                    onBeneficiaryNameChange={setDiscountBeneficiaryName}
+                    onBeneficiaryPhoneChange={setDiscountBeneficiaryPhone}
+                    onReasonChange={setDiscountReason}
+                    onOpenQuickCreateCustomer={() => setQuickCustomerModalOpen(true)}
+                  />
+                </div>
+              )}
               <div className="pos-tot-main">
                 <span className="pos-tot-main-label">Total</span>
                 <span className="pos-tot-main-val">{fmt(total)} XOF</span>
@@ -1234,9 +1302,20 @@ export default function SuperCaissePage() {
                     </div>
                   )}
                   {isPartialCash && cart.length > 0 && (
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 10px", borderRadius: 8, background: "rgba(245,158,11,0.14)", border: "1px solid rgba(245,158,11,0.35)", fontSize: 11, color: "#F59E0B", fontWeight: 700, marginTop: 6 }}>
-                      <span>Reste à crédit</span>
-                      <span>{fmt(total - received)} XOF</span>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 8, background: "rgba(245,158,11,0.14)", border: "1px solid rgba(245,158,11,0.35)", fontSize: 11, color: "#F59E0B", fontWeight: 700, marginTop: 6 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span>Reste à crédit</span>
+                        <span>{fmt(total - received)} XOF</span>
+                      </div>
+                      {!selectedCustomer && (
+                        <button
+                          type="button"
+                          onClick={() => setQuickCustomerModalOpen(true)}
+                          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "5px 8px", borderRadius: 6, background: "#003b95", color: "#fff", border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                        >
+                          <UserPlus size={12} /> + Créer le client maintenant
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1253,10 +1332,21 @@ export default function SuperCaissePage() {
                   ))}
                 </div>
               ) : (
-                <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(37,99,235,0.12)", border: "1px solid rgba(59,130,246,0.3)", fontSize: 11, color: "#93C5FD", fontWeight: 600 }}>
-                  {selectedCustomer
-                    ? `Crédit client : ${selectedCustomer.name} (Dette actuelle : ${fmt(customerCurrentDebt)} XOF)`
-                    : "Sélectionnez un client ci-dessus pour enregistrer la vente à crédit."}
+                <div style={{ padding: "8px 10px", borderRadius: 8, background: "rgba(37,99,235,0.12)", border: "1px solid rgba(59,130,246,0.3)", fontSize: 11, color: "#93C5FD", fontWeight: 600, display: "flex", flexDirection: "column", gap: 6 }}>
+                  <span>
+                    {selectedCustomer
+                      ? `Crédit client : ${selectedCustomer.name} (Dette actuelle : ${fmt(customerCurrentDebt)} XOF)`
+                      : "Sélectionnez ou créez un client pour enregistrer la vente à crédit."}
+                  </span>
+                  {!selectedCustomer && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickCustomerModalOpen(true)}
+                      style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "6px 10px", borderRadius: 7, background: "#003b95", color: "#fff", border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                    >
+                      <UserPlus size={13} /> + Créer le client maintenant
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1272,7 +1362,8 @@ export default function SuperCaissePage() {
               <button
                 className="pos-checkout-btn"
                 onClick={handleCheckout}
-                disabled={cart.length === 0 || isProcessing}
+                disabled={cart.length === 0 || isProcessing || discountJustificationMissing}
+                title={discountJustificationMissing ? "Complétez la justification de remise (Nom, Téléphone, Motif)" : undefined}
               >
                 <CheckCircle2 size={18} />
                 {isProcessing ? "Traitement…" : `Valider · ${fmt(total)} XOF`}
@@ -1366,17 +1457,14 @@ export default function SuperCaissePage() {
             <div className="pdt-topbar-left">
               <div className="pdt-topbar-field">
                 <span className="pdt-topbar-label">Client</span>
-                {selectedCustomer ? (
-                  <div className="pdt-cust-pill">
-                    <User size={12} />{selectedCustomer.name}
-                    <button onClick={() => setSelectedCustomer(null)}><X size={11} /></button>
-                  </div>
-                ) : (
-                  <select className="pdt-cust-select" onChange={(e) => setSelectedCustomer(customers.find((c) => c.id === e.target.value) || null)} value="">
-                    <option value="">— Passage —</option>
-                    {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                )}
+                <PosCustomerSelector
+                  customers={customers}
+                  selectedCustomer={selectedCustomer}
+                  onSelect={setSelectedCustomer}
+                  onCustomerCreated={handleQuickCustomerCreated}
+                  shopId={user?.shopId}
+                  compact
+                />
               </div>
               <div className="pdt-topbar-stat"><span>Nb lignes</span><strong>{cart.length}</strong></div>
               <div className="pdt-topbar-stat"><span>Nb articles</span><strong>{totalItems}</strong></div>
@@ -1435,6 +1523,23 @@ export default function SuperCaissePage() {
                 <div className="pdt-tot-row"><span>Sous-total</span><span>{fmt(subtotal)} XOF</span></div>
                 {discAmt > 0 && <div className="pdt-tot-row pdt-disc"><span>Remise</span><span>-{fmt(discAmt)} XOF</span></div>}
                 <div className="pdt-tot-row pdt-grand"><span>TOTAL</span><span>{fmt(total)} XOF</span></div>
+                {discAmt > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <DiscountJustificationBox
+                      totalDiscount={discAmt}
+                      isCashier={isCashier}
+                      selectedCustomerName={selectedCustomer?.name}
+                      selectedCustomerPhone={selectedCustomer?.phone}
+                      beneficiaryName={discountBeneficiaryName}
+                      beneficiaryPhone={discountBeneficiaryPhone}
+                      reason={discountReason}
+                      onBeneficiaryNameChange={setDiscountBeneficiaryName}
+                      onBeneficiaryPhoneChange={setDiscountBeneficiaryPhone}
+                      onReasonChange={setDiscountReason}
+                      onOpenQuickCreateCustomer={() => setQuickCustomerModalOpen(true)}
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1455,7 +1560,9 @@ export default function SuperCaissePage() {
                 >Enlever</button>
                 <button
                   className={`pdt-mode-btn${numpadMode === "remise" ? " active" : ""}`}
-                  onClick={() => { setNumpadMode("remise"); setNumpadBuffer(discountAmount ? String(discountAmount) : ""); }}
+                  disabled={allItemsDisallowDiscount}
+                  title={allItemsDisallowDiscount ? "Remise non autorisée sur ce produit" : isCashier && maxAllowedDiscount < subtotal ? `Max autorisé : ${fmt(maxAllowedDiscount)} XOF` : undefined}
+                  onClick={() => { setNumpadMode("remise"); setNumpadBuffer(discAmt ? String(discAmt) : ""); }}
                 >Remise</button>
                 <button className="pdt-mode-btn" onClick={() => { setCart([]); setSelectedItemId(null); setNumpadBuffer(""); }}>Vider</button>
               </div>
@@ -1492,10 +1599,21 @@ export default function SuperCaissePage() {
                   </div>
                 )}
                 {paymentMethod === "CREDIT" && (
-                  <div style={{ fontSize: 10, fontWeight: 700, color: selectedCustomer ? "#2563EB" : "#D97706", padding: "4px 6px", borderRadius: 6, background: selectedCustomer ? "#EFF6FF" : "#FEF3C7" }}>
-                    {selectedCustomer
-                      ? `Crédit : ${selectedCustomer.name} (Dette : ${fmt(customerCurrentDebt)} XOF)`
-                      : "⚠ Sélectionnez un client en haut"}
+                  <div style={{ fontSize: 10, fontWeight: 700, color: selectedCustomer ? "#2563EB" : "#D97706", padding: "6px 8px", borderRadius: 6, background: selectedCustomer ? "#EFF6FF" : "#FEF3C7", display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span>
+                      {selectedCustomer
+                        ? `Crédit : ${selectedCustomer.name} (Dette : ${fmt(customerCurrentDebt)} XOF)`
+                        : "⚠ Aucun client sélectionné"}
+                    </span>
+                    {!selectedCustomer && (
+                      <button
+                        type="button"
+                        onClick={() => setQuickCustomerModalOpen(true)}
+                        style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, padding: "4px 6px", borderRadius: 5, background: "#003b95", color: "#fff", border: "none", fontSize: 10, fontWeight: 700, cursor: "pointer" }}
+                      >
+                        <UserPlus size={11} /> + Créer le client maintenant
+                      </button>
+                    )}
                   </div>
                 )}
                 {exceedsCreditLimit && (
@@ -1620,7 +1738,8 @@ export default function SuperCaissePage() {
             <button
               className="pdt-encaisser-btn"
               onClick={handleCheckout}
-              disabled={cart.length === 0 || isProcessing || !cashSession}
+              disabled={cart.length === 0 || isProcessing || !cashSession || discountJustificationMissing}
+              title={discountJustificationMissing ? "Complétez la justification de remise (Nom, Téléphone, Motif)" : undefined}
             >
               <CheckCircle2 size={20} />
               {isProcessing ? "Traitement en cours…" : `ENCAISSER  —  ${fmt(total)} XOF`}

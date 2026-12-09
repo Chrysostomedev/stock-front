@@ -116,6 +116,8 @@ export default function AdminProduitsPage() {
     unitId: "",
     expiryDate: "",
     isActive: true,
+    allowDiscount: true,
+    maxDiscountPct: null,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGeneratingBarcode, setIsGeneratingBarcode] = useState(false);
@@ -335,6 +337,8 @@ export default function AdminProduitsPage() {
         unitId: product.unitId || "",
         expiryDate: product.expiryDate ? product.expiryDate.split("T")[0] : "",
         isActive: product.isActive,
+        allowDiscount: product.allowDiscount !== false,
+        maxDiscountPct: product.maxDiscountPct ?? null,
       });
       loadShopProductsForPack(product.shopId);
       if (composed) {
@@ -384,6 +388,8 @@ export default function AdminProduitsPage() {
         unitId: units.length > 0 ? units[0].id : "",
         expiryDate: "",
         isActive: true,
+        allowDiscount: true,
+        maxDiscountPct: null,
       });
       loadShopProductsForPack(defaultShopId);
     }
@@ -442,6 +448,15 @@ export default function AdminProduitsPage() {
         expiryDate: formData.expiryDate
           ? new Date(formData.expiryDate).toISOString()
           : null,
+        allowDiscount: formData.allowDiscount !== false,
+        maxDiscountPct:
+          formData.allowDiscount === false
+            ? null
+            : formData.maxDiscountPct !== null &&
+              formData.maxDiscountPct !== undefined &&
+              String(formData.maxDiscountPct) !== ""
+            ? Number(formData.maxDiscountPct)
+            : null,
       };
 
       if (selectedProduct) {
@@ -2220,6 +2235,61 @@ export default function AdminProduitsPage() {
                 </>
               );
             })()}
+
+            {/* Paramétrage Remises en Caisse (Anti-Fraude) */}
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-3">
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                  <p className="text-xs sm:text-sm font-black text-zinc-900 dark:text-zinc-100">
+                    Autoriser les remises en caisse
+                  </p>
+                  <p className="text-[11px] text-zinc-500 font-medium">
+                    Si désactivé, les caissiers ne pourront appliquer aucune remise sur ce produit
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={formData.allowDiscount !== false}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      allowDiscount: e.target.checked,
+                      maxDiscountPct: e.target.checked ? formData.maxDiscountPct ?? null : null,
+                    })
+                  }
+                  className="h-5 w-5 accent-primary rounded cursor-pointer"
+                />
+              </label>
+
+              {formData.allowDiscount !== false && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-700/70">
+                  <div>
+                    <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                      Plafond de remise max (%) — optionnel
+                    </label>
+                    <p className="text-[11px] text-zinc-500">
+                      Ex. 10 pour limiter la remise caissier à 10 % max (vide = aucun plafond)
+                    </p>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    placeholder="Ex. 10"
+                    value={formData.maxDiscountPct ?? ""}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        maxDiscountPct:
+                          e.target.value === "" ? null : Math.min(100, Math.max(0, Number(e.target.value))),
+                      })
+                    }
+                    className="w-full sm:w-28 h-10 px-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl text-sm font-bold text-right outline-none focus:border-primary"
+                  />
+                </div>
+              )}
+            </div>
 
             {/* Switch Pack / Kit */}
             <div className="flex flex-col gap-3">

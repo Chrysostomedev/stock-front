@@ -249,7 +249,11 @@ export default function LoginPage() {
       const status = err.response?.status;
       const backendMessage = err.response?.data?.message;
 
-      if (status === 404) {
+      if (status === 429) {
+        setError(
+          "Trop de tentatives. Veuillez patienter 15 minutes avant de réessayer."
+        );
+      } else if (status === 404) {
         setError("Aucun compte trouvé avec ce numéro de téléphone.");
       } else if (status === 401) {
         setError("Mot de passe incorrect. Veuillez vérifier votre saisie.");
@@ -466,12 +470,6 @@ export default function LoginPage() {
                       <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                     )}
                   </button>
-                  <Link
-                    href="/register"
-                    className={`flex h-12 w-full items-center justify-center rounded-lg border border-border bg-card text-sm font-medium transition-colors hover:border-primary hover:text-primary ${focusRing}`}
-                  >
-                    Créer un compte
-                  </Link>
                 </motion.div>
               </form>
             </motion.div>

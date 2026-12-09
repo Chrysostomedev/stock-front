@@ -43,12 +43,18 @@ export default function ForgotPasswordPage() {
           "Si un compte est associé à cet email, un lien de réinitialisation vient de vous être envoyé."
       );
     } catch (err: any) {
-      const msg = err?.response?.data?.message;
-      setError(
-        Array.isArray(msg)
-          ? msg.join(", ")
-          : msg || "Impossible d'envoyer l'email de réinitialisation. Réessayez."
-      );
+      if (err?.response?.status === 429) {
+        setError(
+          "Trop de tentatives. Veuillez patienter 15 minutes avant de réessayer."
+        );
+      } else {
+        const msg = err?.response?.data?.message;
+        setError(
+          Array.isArray(msg)
+            ? msg.join(", ")
+            : msg || "Impossible d'envoyer l'email de réinitialisation. Réessayez."
+        );
+      }
     } finally {
       setLoading(false);
     }

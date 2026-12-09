@@ -1106,15 +1106,9 @@ export default function Home() {
             <nav className="flex shrink-0 items-center gap-2 sm:gap-5">
               <Link
                 href="/login"
-                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium text-foreground/75 transition-colors hover:text-foreground ${focusRing}`}
-              >
-                Connexion
-              </Link>
-              <Link
-                href="/register"
                 className={`whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white shadow-sm transition-all hover:bg-primary/90 hover:-translate-y-0.5 ${focusRing}`}
               >
-                Créer un compte
+                Se connecter
               </Link>
             </nav>
           </header>
@@ -1135,8 +1129,8 @@ export default function Home() {
                   transition={{ duration: 0.6 }}
                   className="inline-flex items-center gap-2 text-sm font-medium text-primary"
                 >
-                  <span className="h-px w-8 bg-primary" /> Plateforme SaaS
-                  multi-commerces & stocks
+                  <span className="h-px w-8 bg-primary" /> Plateforme de gestion
+                  multi-boutiques &amp; stocks
                 </motion.p>
 
                 <HeroAnimatedTitle reduce={reduce} />
@@ -1159,17 +1153,11 @@ export default function Home() {
                   className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center"
                 >
                   <Link
-                    href="/register"
+                    href="/login"
                     className={`group inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-7 py-3.5 text-sm font-medium text-white shadow-[0_10px_25px_-10px_rgba(0,59,149,0.7)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 ${focusRing}`}
                   >
-                    <span>Démarrer gratuitement</span>
+                    <span>Se connecter</span>
                     <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
-                  </Link>
-                  <Link
-                    href="/login"
-                    className={`inline-flex items-center justify-center rounded-lg border border-border bg-card px-7 py-3.5 text-sm font-medium transition-colors hover:border-primary hover:text-primary ${focusRing}`}
-                  >
-                    Se connecter
                   </Link>
                 </motion.div>
                 <motion.p
@@ -1298,8 +1286,8 @@ export default function Home() {
                   Prêt à moderniser la gestion de votre commerce ?
                 </h2>
                 <p className="mt-6 max-w-md text-base leading-relaxed text-white/65">
-                  Créez votre compte ou connectez-vous en quelques secondes et
-                  pilotez votre boutique dès aujourd&apos;hui.
+                  Connectez-vous à votre espace en quelques secondes et pilotez
+                  vos boutiques au quotidien.
                 </p>
               </Reveal>
 
@@ -1332,17 +1320,11 @@ export default function Home() {
                 </motion.ul>
                 <div className="flex flex-wrap items-center gap-3">
                   <Link
-                    href="/register"
+                    href="/login"
                     className="group inline-flex w-full items-center justify-center gap-2 rounded-lg bg-secondary px-7 py-4 text-sm font-semibold text-white shadow-lg shadow-secondary/30 transition-all hover:-translate-y-0.5 hover:brightness-110 sm:w-fit"
                   >
-                    <span>Créer mon compte gratuitement</span>
+                    <span>Se connecter</span>
                     <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
-                  </Link>
-                  <Link
-                    href="/login"
-                    className="inline-flex w-full items-center justify-center rounded-lg border border-white/20 bg-white/10 px-6 py-4 text-sm font-semibold text-white transition-all hover:bg-white/20 sm:w-fit"
-                  >
-                    Se connecter
                   </Link>
                 </div>
               </div>
