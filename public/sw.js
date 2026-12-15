@@ -2,27 +2,21 @@
 // À tester UNIQUEMENT sur le build de production (npm run build)
 // En mode dev (localhost), ce fichier est ignoré par PwaRegister.tsx
 
-const CACHE_VERSION = "sp-v2";
-const SHELL_CACHE   = `sp-shell-${CACHE_VERSION}`;
+const CACHE_VERSION = "sp-v3";
 const STATIC_CACHE  = `sp-static-${CACHE_VERSION}`;
 
-// ── Install : précacher les pages principales ─────────────────────
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) =>
-      Promise.allSettled(["/", "/login"].map((url) => cache.add(url)))
-    )
-  );
+// ── Install : activation immédiate pour purger les anciens caches ──
+self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
-// ── Activate : supprimer les vieux caches ─────────────────────────
+// ── Activate : supprimer TOUS les vieux caches (dont sp-v2 / shell) ─
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== SHELL_CACHE && k !== STATIC_CACHE)
+          .filter((k) => k !== STATIC_CACHE)
           .map((k) => caches.delete(k))
       )
     )
@@ -38,14 +32,19 @@ self.addEventListener("fetch", (event) => {
   // Ignorer les requêtes non-GET
   if (request.method !== "GET") return;
 
-  // Ignorer les appels API externes (gérés par offline-wrapper.ts côté app)
+  // Ignorer les appels API externes
   if (url.hostname !== self.location.hostname) return;
 
-  // Ignorer les WebSocket HMR (développement uniquement)
-  if (url.pathname.includes("webpack-hmr")) return;
+  // Ignorer les appels API proxy locaux & HMR
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.includes("webpack-hmr")
+  ) {
+    return;
+  }
 
   // ── Assets statiques Next.js (/_next/static/) ─────────────────
-  // Immuables (hash dans le nom) → cache-first
+  // Immuables (hash unique par build) → cache-first
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
       caches.match(request).then((cached) => {
@@ -54,9 +53,6 @@ self.addEventListener("fetch", (event) => {
         return fetch(request)
           .then((res) => {
             if (res.status === 200) {
-              // ⚠ Cloner SYNCHRONEMENT avant de retourner res.
-              // Si on clone dans un .then() imbriqué (asynchrone), le navigateur
-              // peut avoir déjà consommé le body → "Response body is already used".
               const clone = res.clone();
               caches.open(STATIC_CACHE).then((c) => c.put(request, clone));
             }
@@ -68,40 +64,19 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // ── Navigation (pages HTML) ────────────────────────────────────
-  // Network-first → cache fallback → racine "/"
+  // ── Navigation HTML : TOUJOURS réseau en priorité, sans cacher ──
+  // Évite de servir un vieux HTML qui référence des chunks JS supprimés
+  // après un redéploiement (cause principale des écrans figés en PWA).
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.status === 200) {
-            const clone = res.clone(); // ← clone synchrone
-            caches.open(SHELL_CACHE).then((c) => c.put(request, clone));
-          }
-          return res;
-        })
-        .catch(() =>
-          caches.match(request)
-            .then((c) => c || caches.match("/"))
-            .then((c) => c || new Response("Hors ligne", { status: 503 }))
-        )
+      fetch(request).catch(
+        () =>
+          new Response(
+            "<!doctype html><html lang='fr'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font-family:system-ui;padding:32px;text-align:center'><h2>Connexion réseau interrompue</h2><p>Vérifiez votre connexion internet puis rechargez la page.</p><button onclick='location.reload()' style='padding:12px 20px;border-radius:10px;border:none;background:#003b95;color:#fff;font-weight:700;cursor:pointer'>Réessayer</button></body></html>",
+            { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }
+          )
+      )
     );
     return;
   }
-
-  // ── Autres ressources (images, fonts, manifest…) ───────────────
-  // Network-first avec fallback cache
-  event.respondWith(
-    fetch(request)
-      .then((res) => {
-        if (res.status === 200) {
-          const clone = res.clone(); // ← clone synchrone
-          caches.open(SHELL_CACHE).then((c) => c.put(request, clone));
-        }
-        return res;
-      })
-      .catch(() =>
-        caches.match(request).then((c) => c || new Response("", { status: 408 }))
-      )
-  );
 });

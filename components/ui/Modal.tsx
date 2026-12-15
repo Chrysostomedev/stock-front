@@ -1,5 +1,22 @@
-import React, { useEffect } from "react";
+"use client";
+
+import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+
+/**
+ * Compteur global de modales ouvertes.
+ * Empêche que des modales imbriquées ou des re-renders avec `onClose` inline
+ * ne laissent `document.body.style.overflow = "hidden"` bloqué définitivement.
+ */
+let activeModalCount = 0;
+
+export function resetBodyScrollLock() {
+  activeModalCount = 0;
+  if (typeof document !== "undefined") {
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
+  }
+}
 
 interface ModalProps {
   isOpen: boolean;
@@ -18,19 +35,30 @@ export default function Modal({
   children,
   size = "md",
 }: ModalProps) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
+
+    activeModalCount += 1;
     document.body.style.overflow = "hidden";
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", handleKeyDown);
+
     return () => {
-      document.body.style.overflow = prevOverflow;
+      activeModalCount = Math.max(0, activeModalCount - 1);
+      if (activeModalCount === 0) {
+        document.body.style.overflow = "";
+      }
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

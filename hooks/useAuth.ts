@@ -26,6 +26,41 @@ import AuthService from "../services/auth.service";
 import { useRouter } from "next/navigation";
 import { isReallyOnline } from "@/core/network-check";
 
+const AUTH_CHANGED_EVENT = "sp-auth-changed";
+
+/** Déduplication globale des appels /auth/profile (évite 5+ appels parallèles au montage) */
+let inFlightProfilePromise: Promise<User> | null = null;
+let lastProfileFetchedAt = 0;
+const PROFILE_TTL_MS = 30_000;
+
+function fetchProfileDeduped(): Promise<User> {
+  if (!inFlightProfilePromise) {
+    inFlightProfilePromise = AuthService.getProfile()
+      .then((profile) => {
+        lastProfileFetchedAt = Date.now();
+        return profile;
+      })
+      .finally(() => {
+        inFlightProfilePromise = null;
+      });
+  }
+  return inFlightProfilePromise;
+}
+
+function safeSetItem(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore QuotaExceededError sur mobile
+  }
+}
+
+function notifyAuthChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+  }
+}
+
 /** Lit le token depuis cookies OU localStorage (fallback Electron/mobile) */
 function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -147,25 +182,27 @@ export function useAuth() {
         setUser(cachedUser);
         setIsAuthenticated(true);
         setLoading(false);
-        // Rafraîchissement silencieux en arrière-plan (ne bloque pas l'UI)
-        AuthService.getProfile()
-          .then((profile) => {
-            let finalUser = profile;
-            if (!profile.shopId && (profile as any).shopAccesses?.length > 0) {
-              finalUser = { ...profile, shopId: (profile as any).shopAccesses[0].shopId };
-            }
-            setUser(finalUser);
-            localStorage.setItem("user", JSON.stringify(finalUser));
-          })
-          .catch(() => {
-            // Silencieux — on garde le cache localStorage
-          });
+        // Rafraîchissement silencieux dédupliqué (au plus 1 fois toutes les 30s)
+        if (Date.now() - lastProfileFetchedAt > PROFILE_TTL_MS) {
+          fetchProfileDeduped()
+            .then((profile) => {
+              let finalUser = profile;
+              if (!profile.shopId && (profile as any).shopAccesses?.length > 0) {
+                finalUser = { ...profile, shopId: (profile as any).shopAccesses[0].shopId };
+              }
+              setUser(finalUser);
+              safeSetItem("user", JSON.stringify(finalUser));
+            })
+            .catch(() => {
+              // Silencieux — on garde le cache localStorage
+            });
+        }
         return;
       }
 
-      // Pas de cache → appel réseau obligatoire
+      // Pas de cache → appel réseau dédupliqué
       try {
-        const profile = await AuthService.getProfile();
+        const profile = await fetchProfileDeduped();
         let finalUser = profile;
         if (!profile.shopId && (profile as any).shopAccesses?.length > 0) {
           finalUser = {
@@ -176,7 +213,7 @@ export function useAuth() {
 
         setUser(finalUser);
         setIsAuthenticated(true);
-        localStorage.setItem("user", JSON.stringify(finalUser));
+        safeSetItem("user", JSON.stringify(finalUser));
       } catch {
         // Token invalide → nettoyage
         _clearStorage();
@@ -213,12 +250,12 @@ export function useAuth() {
     Cookies.set("token", accessToken, { expires: 7 });
     Cookies.set("userRole", userData.role, { expires: 7 });
 
-    // Stockage dans LocalStorage pour l'UI
-    localStorage.setItem("access_token", accessToken);
-    localStorage.setItem("token", accessToken);
-    if (refreshToken) localStorage.setItem("refresh_token", refreshToken);
-    localStorage.setItem("user_id", userData.id);
-    localStorage.setItem("userRole", userData.role);
+    // Stockage dans LocalStorage pour l'UI (sécurisé contre QuotaExceededError)
+    safeSetItem("access_token", accessToken);
+    safeSetItem("token", accessToken);
+    if (refreshToken) safeSetItem("refresh_token", refreshToken);
+    safeSetItem("user_id", userData.id);
+    safeSetItem("userRole", userData.role);
 
     // Compatibilité multi-boutique
     let finalUser = userData;
@@ -227,10 +264,12 @@ export function useAuth() {
     }
 
     // Sauvegarder le user complet pour éviter /auth/me au prochain démarrage
-    localStorage.setItem("user", JSON.stringify(finalUser));
+    safeSetItem("user", JSON.stringify(finalUser));
+    lastProfileFetchedAt = Date.now();
 
     setUser(finalUser);
     setIsAuthenticated(true);
+    notifyAuthChanged();
 
     // Redirection automatique selon le rôle
     // Backend roles : SUPER_ADMIN, ADMIN, MANAGER, CASHIER, AUDITOR
@@ -251,8 +290,10 @@ else router.push("/admin");
       // Silencieux
     }
     _clearStorage();
+    lastProfileFetchedAt = 0;
     setUser(null);
     setIsAuthenticated(false);
+    notifyAuthChanged();
     router.push("/login");
   };
   return {
