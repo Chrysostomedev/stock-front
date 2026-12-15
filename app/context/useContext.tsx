@@ -85,9 +85,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     userId?: string,
   ): void => {
     if (typeof window !== "undefined") {
-      localStorage.setItem("access_token", accessToken);
-      localStorage.setItem("refresh_token", refreshToken);
-      if (userId) localStorage.setItem("user_id", userId);
+      try {
+        localStorage.setItem("access_token", accessToken);
+        localStorage.setItem("refresh_token", refreshToken);
+        if (userId) localStorage.setItem("user_id", userId);
+      } catch {
+        // Ignore QuotaExceededError sur mobile
+      }
     }
   };
 
@@ -385,6 +389,33 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       isMounted.current = false;
     };
   }, [isOnline]);
+
+  // Synchronisation immédiate lorsque hooks/useAuth.ts effectue un login ou logout
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleAuthChanged = () => {
+      const token = localStorage.getItem("access_token");
+      const rawUser = localStorage.getItem("user");
+      if (token && rawUser) {
+        try {
+          const parsed = JSON.parse(rawUser) as User;
+          setUser(parsed);
+          setIsAuthenticated(true);
+          setNeedsPinUnlock(false);
+          setLoading(false);
+          return;
+        } catch {
+          // fallback ci-dessous
+        }
+      }
+      setUser(null);
+      setIsAuthenticated(false);
+      setNeedsPinUnlock(false);
+      setLoading(false);
+    };
+    window.addEventListener("sp-auth-changed", handleAuthChanged);
+    return () => window.removeEventListener("sp-auth-changed", handleAuthChanged);
+  }, []);
 
   // ─────────────────────────────────────────────
   // RENDU

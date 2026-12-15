@@ -1,41 +1,50 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /**
- * Enregistre le Service Worker au montage.
- * Doit être rendu côté client uniquement (pas de SSR).
+ * Enregistre le Service Worker au montage et applique automatiquement
+ * les mises à jour pour éviter les caches PWA périmés sur mobile.
  */
 export default function PwaRegister() {
+  const reloadedRef = useRef(false);
+
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
-    // En dev (localhost avec HMR), le SW perturbe Turbopack → on ne l'enregistre pas
     const isDev =
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1";
     if (isDev) {
-      console.log("[SW] Mode développement — enregistrement ignoré");
       return;
     }
 
-    navigator.serviceWorker
-      .register("/sw.js", { scope: "/" })
-      .then((reg) => {
-        console.log("[SW] Enregistré — scope:", reg.scope);
+    const hadController = Boolean(navigator.serviceWorker.controller);
 
-        // Vérifier si une mise à jour est disponible
-        reg.addEventListener("updatefound", () => {
-          const worker = reg.installing;
-          if (!worker) return;
-          worker.addEventListener("statechange", () => {
-            if (worker.state === "installed" && navigator.serviceWorker.controller) {
-              console.log("[SW] Nouvelle version disponible — rechargez la page");
-            }
-          });
-        });
+    const handleControllerChange = () => {
+      if (!hadController || reloadedRef.current) return;
+      reloadedRef.current = true;
+      window.location.reload();
+    };
+
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      handleControllerChange
+    );
+
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then((reg) => {
+        reg.update().catch(() => {});
       })
       .catch((err) => console.warn("[SW] Erreur d'enregistrement:", err));
+
+    return () => {
+      navigator.serviceWorker.removeEventListener(
+        "controllerchange",
+        handleControllerChange
+      );
+    };
   }, []);
 
   return null;

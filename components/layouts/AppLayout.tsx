@@ -1,9 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 import { useAuth } from "@/app/context/useContext";
+import { resetBodyScrollLock } from "@/components/ui/Modal";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -21,6 +23,13 @@ export default function AppLayout({
   rightElement,
 }: AppLayoutProps) {
   const { loading } = useAuth();
+  const pathname = usePathname();
+
+  // Filet de sécurité mobile/PWA : garantit que le scroll n'est jamais bloqué
+  // après une navigation ou un retour arrière Android.
+  useEffect(() => {
+    resetBodyScrollLock();
+  }, [pathname]);
 
   return (
     <div className="flex flex-col lg:flex-row min-h-screen bg-background text-foreground select-none transition-colors duration-300">
