@@ -405,12 +405,6 @@ export default function QuincaillerieCaissePage() {
     : subtotal;
   const allItemsDisallowDiscount = isCashier && cart.length > 0 && maxAllowedDiscount <= 0;
   const discAmt = Math.max(0, Math.min(maxAllowedDiscount, discountAmount));
-  const discountJustificationMissing =
-    isCashier &&
-    discAmt > 0 &&
-    (!discountBeneficiaryName.trim() ||
-      !discountBeneficiaryPhone.trim() ||
-      !discountReason.trim());
   const total = subtotal - discAmt;
   const received = parseFloat(amountReceived) || 0;
   const change = Math.max(0, received - total);
@@ -563,12 +557,6 @@ export default function QuincaillerieCaissePage() {
     if (isCreditOperation && !selectedCustomer) {
       return showToast(
         "Veuillez sélectionner ou créer un client pour une vente à crédit ou un paiement partiel.",
-        "error"
-      );
-    }
-    if (discountJustificationMissing) {
-      return showToast(
-        "Renseignez le nom, le téléphone du client bénéficiaire et le motif de la remise.",
         "error"
       );
     }
@@ -1318,8 +1306,7 @@ export default function QuincaillerieCaissePage() {
               <button
                 className="qpos-checkout-btn"
                 onClick={handleCheckout}
-                disabled={cart.length === 0 || isProcessing || !activeSession || discountJustificationMissing}
-                title={discountJustificationMissing ? "Complétez la justification de remise (Nom, Téléphone, Motif)" : undefined}
+                disabled={cart.length === 0 || isProcessing || !activeSession}
               >
                 <CheckCircle2 size={18} />
                 {isProcessing ? "Traitement…" : `Valider · ${fmt(total)} FCFA`}
@@ -1734,8 +1721,7 @@ export default function QuincaillerieCaissePage() {
             <button
               className="pdt-encaisser-btn"
               onClick={handleCheckout}
-              disabled={cart.length === 0 || isProcessing || !activeSession || discountJustificationMissing}
-              title={discountJustificationMissing ? "Complétez la justification de remise (Nom, Téléphone, Motif)" : undefined}
+              disabled={cart.length === 0 || isProcessing || !activeSession}
             >
               <CheckCircle2 size={20} />
               {isProcessing ? "Traitement en cours…" : `ENCAISSER  —  ${fmt(total)} FCFA`}

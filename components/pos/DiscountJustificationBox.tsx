@@ -42,36 +42,18 @@ export default function DiscountJustificationBox({
   const hasCustomerWithPhone = Boolean(
     selectedCustomerName?.trim() && selectedCustomerPhone?.trim()
   );
-  const missingFields: string[] = [];
-  if (!beneficiaryName.trim()) missingFields.push("Nom du client");
-  if (!beneficiaryPhone.trim()) missingFields.push("Téléphone");
-  if (!reason.trim()) missingFields.push("Motif");
-
-  const isIncompleteForCashier = isCashier && missingFields.length > 0;
 
   return (
-    <div
-      className={`rounded-xl border p-3.5 space-y-3 transition-colors ${
-        isIncompleteForCashier
-          ? "border-amber-300 bg-amber-50/70"
-          : "border-blue-200 bg-blue-50/60"
-      }`}
-    >
+    <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 space-y-3 transition-colors">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          {isIncompleteForCashier ? (
-            <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
-          ) : (
-            <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" />
-          )}
+          <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" />
           <div>
             <p className="text-xs font-bold text-slate-800">
               Justification de la remise ({totalDiscount.toLocaleString("fr-FR")} F)
             </p>
             <p className="text-[11px] text-slate-600">
-              {isCashier
-                ? "Requis pour valider une vente remisée (aucun code PIN nécessaire)."
-                : "Recommandé pour la traçabilité des remises."}
+              Optionnel — utile pour le suivi et l&apos;audit des remises.
             </p>
           </div>
         </div>
@@ -109,7 +91,7 @@ export default function DiscountJustificationBox({
               type="text"
               value={beneficiaryName}
               onChange={(e) => onBeneficiaryNameChange(e.target.value)}
-              placeholder="Nom du client bénéficiaire *"
+              placeholder="Nom du client (optionnel)"
               className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 py-2 text-xs text-slate-800 focus:border-[#003b95] outline-none"
             />
           </div>
@@ -119,7 +101,7 @@ export default function DiscountJustificationBox({
               type="tel"
               value={beneficiaryPhone}
               onChange={(e) => onBeneficiaryPhoneChange(e.target.value)}
-              placeholder="Téléphone du client *"
+              placeholder="Téléphone (optionnel)"
               className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 py-2 text-xs text-slate-800 focus:border-[#003b95] outline-none"
             />
           </div>
@@ -153,17 +135,11 @@ export default function DiscountJustificationBox({
             type="text"
             value={reason}
             onChange={(e) => onReasonChange(e.target.value)}
-            placeholder="Motif de la remise (sélectionnez ci-dessus ou saisissez) *"
+            placeholder="Motif de la remise (optionnel)"
             className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 py-2 text-xs text-slate-800 focus:border-[#003b95] outline-none"
           />
         </div>
       </div>
-
-      {isIncompleteForCashier && (
-        <p className="text-[11px] font-medium text-amber-800">
-          Champs requis avant validation : {missingFields.join(", ")}.
-        </p>
-      )}
     </div>
   );
 }
